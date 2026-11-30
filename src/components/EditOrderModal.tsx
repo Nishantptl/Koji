@@ -26,6 +26,7 @@ import { Order, CartItem, MenuItem } from '../types';
 import { VegBadge } from './VegBadge';
 import { TokenBadge } from './TokenBadge';
 import { getMenuItems, recalculateOrderTotal, formatTime } from '../services/storage';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 
 const PRESET_KITCHEN_CHIPS = [
@@ -82,6 +83,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
   onCancelOrder,
   onRequestRefund,
 }) => {
+  const { isTablet, modalMaxWidth } = useResponsiveLayout();
   const [items, setItems] = useState<CartItem[]>(() =>
     order.items.map((i) => ({ ...i }))
   );
@@ -311,7 +313,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
   }, [allMenu, searchQuery]);
 
   return (
-    <View style={styles.sheetContainer}>
+    <View style={[styles.sheetContainer, isTablet && { maxWidth: modalMaxWidth, width: '90%', alignSelf: 'center', borderRadius: 20 }]}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTitleRow}>
@@ -647,6 +649,7 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
   onCancelOrder,
   onRequestRefund,
 }) => {
+  const { isTablet } = useResponsiveLayout();
   if (!order || !visible) return null;
 
   return (
@@ -658,9 +661,9 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardAvoider}
+        style={[styles.keyboardAvoider, isTablet && styles.tabletKeyboardAvoid]}
       >
-        <View style={styles.backdrop}>
+        <View style={[styles.backdrop, isTablet && styles.tabletBackdrop]}>
           <EditOrderModalContent
             key={order.id}
             order={order}
@@ -679,10 +682,18 @@ const styles = StyleSheet.create({
   keyboardAvoider: {
     flex: 1,
   },
+  tabletKeyboardAvoid: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   backdrop: {
     flex: 1,
     backgroundColor: COLORS.overlay,
     justifyContent: 'flex-end',
+  },
+  tabletBackdrop: {
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   sheetContainer: {
     backgroundColor: COLORS.white,

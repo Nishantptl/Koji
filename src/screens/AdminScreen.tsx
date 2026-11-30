@@ -12,6 +12,8 @@ import {
   Platform,
   KeyboardAvoidingView,
   BackHandler,
+  StyleProp,
+  ViewStyle,
 } from 'react-native';
 import {
   Plus,
@@ -97,6 +99,7 @@ import {
   importCustomersViaVcf,
 } from '../services/storage';
 import { KojiConfirmModal, KojiConfirmModalProps } from '../components/KojiConfirmModal';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 
 const STANDARD_CATEGORIES = [
@@ -125,15 +128,16 @@ interface HistoryOrderCardProps {
   order: Order;
   onPrintCustomerBill: (order: Order) => void;
   onPrintStationKots: (order: Order) => void;
+  style?: StyleProp<ViewStyle>;
 }
 
 const HistoryOrderCard = React.memo<HistoryOrderCardProps>(
-  ({ order, onPrintCustomerBill, onPrintStationKots }) => {
+  ({ order, onPrintCustomerBill, onPrintStationKots, style }) => {
     const isCompleted = order.status === 'completed';
     const isPreparing = order.status === 'preparing';
 
     return (
-      <View style={styles.historyCard}>
+      <View style={[styles.historyCard, style]}>
         {/* Top Row: Tall Token Badge spanning Time + Date stacked left; Total Amount + Done status pill stacked right */}
         <View style={styles.historyCardTopRow}>
           <View style={styles.historyCardTopLeft}>
@@ -284,6 +288,7 @@ const HistoryOrderCard = React.memo<HistoryOrderCardProps>(
 HistoryOrderCard.displayName = 'HistoryOrderCard';
 
 export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
+  const { isTablet } = useResponsiveLayout();
   const [currentView, setCurrentView] = useState<AdminView>('hub');
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -1198,11 +1203,12 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
     ({ item }: { item: Order }) => (
       <HistoryOrderCard
         order={item}
+        style={isTablet ? styles.tabletHistoryCard : undefined}
         onPrintCustomerBill={handlePrintCustomerBill}
         onPrintStationKots={handlePrintStationKots}
       />
     ),
-    [handlePrintCustomerBill, handlePrintStationKots]
+    [handlePrintCustomerBill, handlePrintStationKots, isTablet]
   );
 
   const historyKeyExtractor = useCallback((item: Order) => item.id, []);
@@ -1405,9 +1411,12 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
       >
         {currentView === 'all_orders' ? (
           <FlatList
+            key={isTablet ? 'tablet-history' : 'phone-history'}
             data={filteredHistoryOrders}
             keyExtractor={historyKeyExtractor}
             renderItem={renderHistoryItem}
+            numColumns={isTablet ? 2 : 1}
+            columnWrapperStyle={isTablet ? styles.tabletOrderGridRow : undefined}
             initialNumToRender={8}
             maxToRenderPerBatch={6}
             windowSize={5}
@@ -1415,8 +1424,11 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
             updateCellsBatchingPeriod={50}
             ListHeaderComponent={historyHeader}
             ListEmptyComponent={historyEmpty}
-            style={styles.historyFlatList}
-            contentContainerStyle={styles.historyFlatListContent}
+            style={[styles.historyFlatList, isTablet && styles.tabletConstrainedContainer]}
+            contentContainerStyle={[
+              styles.historyFlatListContent,
+              isTablet && styles.tabletConstrainedContainer,
+            ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           />
@@ -1431,7 +1443,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
             {/* VIEW 1: ADMIN HUB (ELEVATED DARK CARD-BASED HUB)          */}
             {/* ========================================================= */}
             {currentView === 'hub' && (
-              <View style={styles.hubContainer}>
+              <View style={[styles.hubContainer, isTablet && styles.tabletConstrainedContainer]}>
                 <View style={styles.hubWelcomeBanner}>
                   <View>
                     <Text style={styles.hubWelcomeTitle}>Restaurant Operations</Text>
@@ -1446,185 +1458,187 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
 
 
 
-                {/* Feature Tile 1: UPI & QR Code Setup */}
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  onPress={() => navigateTo('upi_setup')}
-                  style={styles.elevatedDarkCard}
-                >
-                  <View style={styles.cardLeftContent}>
-                    <View style={styles.cardIconBadge}>
-                      <Smartphone size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                <View style={isTablet ? styles.tabletHubGrid : styles.phoneHubCardsWrapper}>
+                  {/* Feature Tile 1: UPI & QR Code Setup */}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => navigateTo('upi_setup')}
+                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                  >
+                    <View style={styles.cardLeftContent}>
+                      <View style={styles.cardIconBadge}>
+                        <Smartphone size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      </View>
+
+                      <View style={styles.cardTextGroup}>
+                        <Text style={styles.cardMainTitle}>UPI & QR Code Setup</Text>
+                        <Text style={styles.cardSubtitle}>
+                          Manage UPI ID & dynamic payment QR
+                        </Text>
+                      </View>
                     </View>
 
-                    <View style={styles.cardTextGroup}>
-                      <Text style={styles.cardMainTitle}>UPI & QR Code Setup</Text>
-                      <Text style={styles.cardSubtitle}>
-                        Manage UPI ID & dynamic payment QR
-                      </Text>
-                    </View>
-                  </View>
+                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  </TouchableOpacity>
 
-                  <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
-                </TouchableOpacity>
+                  {/* Feature Tile 2: Dish Tally */}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => navigateTo('dish_tally')}
+                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                  >
+                    <View style={styles.cardLeftContent}>
+                      <View style={styles.cardIconBadge}>
+                        <UtensilsCrossed size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      </View>
 
-                {/* Feature Tile 2: Dish Tally */}
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  onPress={() => navigateTo('dish_tally')}
-                  style={styles.elevatedDarkCard}
-                >
-                  <View style={styles.cardLeftContent}>
-                    <View style={styles.cardIconBadge}>
-                      <UtensilsCrossed size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
-                    </View>
-
-                    <View style={styles.cardTextGroup}>
-                      <Text style={styles.cardMainTitle}>Dish Tally</Text>
-                      <Text style={styles.cardSubtitle}>
-                        Shift item counts & quantities sold
-                      </Text>
-                    </View>
-                  </View>
-
-                  <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
-                </TouchableOpacity>
-
-                {/* Feature Tile 3: Menu Management */}
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  onPress={() => navigateTo('menu_manage')}
-                  style={styles.elevatedDarkCard}
-                >
-                  <View style={styles.cardLeftContent}>
-                    <View style={styles.cardIconBadge}>
-                      <UtensilsCrossed size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      <View style={styles.cardTextGroup}>
+                        <Text style={styles.cardMainTitle}>Dish Tally</Text>
+                        <Text style={styles.cardSubtitle}>
+                          Shift item counts & quantities sold
+                        </Text>
+                      </View>
                     </View>
 
-                    <View style={styles.cardTextGroup}>
-                      <Text style={styles.cardMainTitle}>Menu Management</Text>
-                      <Text style={styles.cardSubtitle}>
-                        View, edit prices, or toggle availability
-                      </Text>
-                    </View>
-                  </View>
+                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  </TouchableOpacity>
 
-                  <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
-                </TouchableOpacity>
+                  {/* Feature Tile 3: Menu Management */}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => navigateTo('menu_manage')}
+                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                  >
+                    <View style={styles.cardLeftContent}>
+                      <View style={styles.cardIconBadge}>
+                        <UtensilsCrossed size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      </View>
 
-                {/* Feature Tile 4: Customer Directory */}
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  onPress={() => navigateTo('customer_directory')}
-                  style={styles.elevatedDarkCard}
-                >
-                  <View style={styles.cardLeftContent}>
-                    <View style={styles.cardIconBadge}>
-                      <Users size={22} color={COLORS.forest} strokeWidth={2.2} />
-                    </View>
-
-                    <View style={styles.cardTextGroup}>
-                      <Text style={styles.cardMainTitle}>Customer Directory</Text>
-                      <Text style={styles.cardSubtitle}>
-                        Sync phone contacts & send holiday updates
-                      </Text>
-                    </View>
-                  </View>
-
-                  <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
-                </TouchableOpacity>
-
-                {/* Feature Tile 5: Export Report */}
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  onPress={() => navigateTo('export')}
-                  style={styles.elevatedDarkCard}
-                >
-                  <View style={styles.cardLeftContent}>
-                    <View style={styles.cardIconBadge}>
-                      <FileSpreadsheet size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      <View style={styles.cardTextGroup}>
+                        <Text style={styles.cardMainTitle}>Menu Management</Text>
+                        <Text style={styles.cardSubtitle}>
+                          View, edit prices, or toggle availability
+                        </Text>
+                      </View>
                     </View>
 
-                    <View style={styles.cardTextGroup}>
-                      <Text style={styles.cardMainTitle}>Export Report</Text>
-                      <Text style={styles.cardSubtitle}>
-                        Download order history PDF & CSV
-                      </Text>
-                    </View>
-                  </View>
+                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  </TouchableOpacity>
 
-                  <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
-                </TouchableOpacity>
+                  {/* Feature Tile 4: Customer Directory */}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => navigateTo('customer_directory')}
+                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                  >
+                    <View style={styles.cardLeftContent}>
+                      <View style={styles.cardIconBadge}>
+                        <Users size={22} color={COLORS.forest} strokeWidth={2.2} />
+                      </View>
 
-                {/* Feature Tile 6: Order History */}
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  onPress={() => navigateTo('all_orders')}
-                  style={styles.elevatedDarkCard}
-                >
-                  <View style={styles.cardLeftContent}>
-                    <View style={styles.cardIconBadge}>
-                      <History size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
-                    </View>
-
-                    <View style={styles.cardTextGroup}>
-                      <Text style={styles.cardMainTitle}>Order History</Text>
-                      <Text style={styles.cardSubtitle}>
-                        Full shift history, dates & receipts
-                      </Text>
-                    </View>
-                  </View>
-
-                  <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
-                </TouchableOpacity>
-
-                {/* Feature Tile 7: Printer Settings */}
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  onPress={() => navigateTo('printer_settings')}
-                  style={styles.elevatedDarkCard}
-                >
-                  <View style={styles.cardLeftContent}>
-                    <View style={styles.cardIconBadge}>
-                      <Printer size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      <View style={styles.cardTextGroup}>
+                        <Text style={styles.cardMainTitle}>Customer Directory</Text>
+                        <Text style={styles.cardSubtitle}>
+                          Sync phone contacts & send holiday updates
+                        </Text>
+                      </View>
                     </View>
 
-                    <View style={styles.cardTextGroup}>
-                      <Text style={styles.cardMainTitle}>Printer Settings</Text>
-                      <Text style={styles.cardSubtitle}>
-                        Paper width (80mm / 58mm) & RawBT setup
-                      </Text>
+                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  </TouchableOpacity>
+
+                  {/* Feature Tile 5: Export Report */}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => navigateTo('export')}
+                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                  >
+                    <View style={styles.cardLeftContent}>
+                      <View style={styles.cardIconBadge}>
+                        <FileSpreadsheet size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      </View>
+
+                      <View style={styles.cardTextGroup}>
+                        <Text style={styles.cardMainTitle}>Export Report</Text>
+                        <Text style={styles.cardSubtitle}>
+                          Download order history PDF & CSV
+                        </Text>
+                      </View>
                     </View>
-                  </View>
 
-                  <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
-                </TouchableOpacity>
+                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  </TouchableOpacity>
 
-                {/* Feature Tile 8: Notification Channel */}
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  onPress={() => navigateTo('notification_settings')}
-                  style={styles.elevatedDarkCard}
-                >
-                  <View style={styles.cardLeftContent}>
-                    <View style={styles.cardIconBadge}>
-                      <MessageSquare size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  {/* Feature Tile 6: Order History */}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => navigateTo('all_orders')}
+                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                  >
+                    <View style={styles.cardLeftContent}>
+                      <View style={styles.cardIconBadge}>
+                        <History size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      </View>
+
+                      <View style={styles.cardTextGroup}>
+                        <Text style={styles.cardMainTitle}>Order History</Text>
+                        <Text style={styles.cardSubtitle}>
+                          Full shift history, dates & receipts
+                        </Text>
+                      </View>
                     </View>
 
-                    <View style={styles.cardTextGroup}>
-                      <Text style={styles.cardMainTitle}>Notification Channel</Text>
-                      <Text style={styles.cardSubtitle}>
-                        {notifyChannel === 'whatsapp_business'
-                          ? 'WhatsApp Business (Default / Cart SIM)'
-                          : notifyChannel === 'whatsapp'
-                            ? 'Standard WhatsApp'
-                            : 'SMS (Offline Text Messaging)'}
-                      </Text>
-                    </View>
-                  </View>
+                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  </TouchableOpacity>
 
-                  <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
-                </TouchableOpacity>
+                  {/* Feature Tile 7: Printer Settings */}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => navigateTo('printer_settings')}
+                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                  >
+                    <View style={styles.cardLeftContent}>
+                      <View style={styles.cardIconBadge}>
+                        <Printer size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      </View>
+
+                      <View style={styles.cardTextGroup}>
+                        <Text style={styles.cardMainTitle}>Printer Settings</Text>
+                        <Text style={styles.cardSubtitle}>
+                          Paper width (80mm / 58mm) & RawBT setup
+                        </Text>
+                      </View>
+                    </View>
+
+                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  </TouchableOpacity>
+
+                  {/* Feature Tile 8: Notification Channel */}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => navigateTo('notification_settings')}
+                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                  >
+                    <View style={styles.cardLeftContent}>
+                      <View style={styles.cardIconBadge}>
+                        <MessageSquare size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      </View>
+
+                      <View style={styles.cardTextGroup}>
+                        <Text style={styles.cardMainTitle}>Notification Channel</Text>
+                        <Text style={styles.cardSubtitle}>
+                          {notifyChannel === 'whatsapp_business'
+                            ? 'WhatsApp Business (Default / Cart SIM)'
+                            : notifyChannel === 'whatsapp'
+                              ? 'Standard WhatsApp'
+                              : 'SMS (Offline Text Messaging)'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  </TouchableOpacity>
+                </View>
               </View>
             )}
 
@@ -1632,7 +1646,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
             {/* VIEW: DISH TALLY SUB-SCREEN                                */}
             {/* ========================================================= */}
             {currentView === 'dish_tally' && (
-              <View style={styles.dishTallyContainer}>
+              <View style={[styles.dishTallyContainer, isTablet && styles.tabletConstrainedContainer]}>
                 {/* Live Shift Summary Note Banner */}
                 <View style={styles.dishTallySummaryBanner}>
                   <View style={styles.dishTallySummaryHeaderRow}>
@@ -1664,46 +1678,76 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                   )}
                 </View>
 
-                {/* 3-Column Minimal Table: Sr. No. | Dish Name | Count */}
-                <View style={styles.dishTallyTable}>
-                  <View style={styles.dishTallyTableHeader}>
-                    <Text style={styles.dishTallyColSrHeader}>Sr. No.</Text>
-                    <Text style={styles.dishTallyColNameHeader}>Dish Name</Text>
-                    <Text style={styles.dishTallyColCountHeader}>Count</Text>
-                  </View>
-
-                  {filteredDishTally.length > 0 ? (
-                    filteredDishTally.map((dish, idx) => {
-                      const isLast = idx === filteredDishTally.length - 1;
-                      return (
-                        <View
-                          key={dish.id || dish.name}
-                          style={[
-                            styles.dishTallyTableRow,
-                            isLast && styles.dishTallyTableRowLast,
-                            idx % 2 === 1 && styles.dishTallyTableRowAlt,
-                          ]}
-                        >
-                          <Text style={styles.dishTallyColSr}>{idx + 1}</Text>
-                          <Text style={styles.dishTallyColName}>
-                            {dish.name}
-                          </Text>
-                          <View style={styles.dishTallyCountBadge}>
-                            <Text style={styles.dishTallyColCount}>{dish.quantitySold}</Text>
+                {/* Dish Tally List: 2-Column Grid on Tablet, 3-Column Minimal Table on Phone */}
+                {isTablet ? (
+                  <View style={styles.dishTallyTable}>
+                    {filteredDishTally.length > 0 ? (
+                      <View style={styles.dishTallyGridTablet}>
+                        {filteredDishTally.map((dish, idx) => (
+                          <View key={dish.id || dish.name} style={styles.dishTallyCardTablet}>
+                            <View style={styles.dishTallyCardLeft}>
+                              <Text style={styles.dishTallyColSr}>{idx + 1}.</Text>
+                              <Text style={styles.dishTallyColNameTablet} numberOfLines={1}>
+                                {dish.name}
+                              </Text>
+                            </View>
+                            <View style={styles.dishTallyCountBadge}>
+                              <Text style={styles.dishTallyColCount}>{dish.quantitySold}</Text>
+                            </View>
                           </View>
-                        </View>
-                      );
-                    })
-                  ) : (
-                    <View style={styles.dishTallyEmptyBox}>
-                      <Text style={styles.dishTallyEmptyText}>
-                        {dishTallySearch
-                          ? `No dishes matching "${dishTallySearch}"`
-                          : 'No dishes sold yet today in this shift.'}
-                      </Text>
+                        ))}
+                      </View>
+                    ) : (
+                      <View style={styles.dishTallyEmptyBox}>
+                        <Text style={styles.dishTallyEmptyText}>
+                          {dishTallySearch
+                            ? `No dishes matching "${dishTallySearch}"`
+                            : 'No dishes sold yet today in this shift.'}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                ) : (
+                  <View style={styles.dishTallyTable}>
+                    <View style={styles.dishTallyTableHeader}>
+                      <Text style={styles.dishTallyColSrHeader}>Sr. No.</Text>
+                      <Text style={styles.dishTallyColNameHeader}>Dish Name</Text>
+                      <Text style={styles.dishTallyColCountHeader}>Count</Text>
                     </View>
-                  )}
-                </View>
+
+                    {filteredDishTally.length > 0 ? (
+                      filteredDishTally.map((dish, idx) => {
+                        const isLast = idx === filteredDishTally.length - 1;
+                        return (
+                          <View
+                            key={dish.id || dish.name}
+                            style={[
+                              styles.dishTallyTableRow,
+                              isLast && styles.dishTallyTableRowLast,
+                              idx % 2 === 1 && styles.dishTallyTableRowAlt,
+                            ]}
+                          >
+                            <Text style={styles.dishTallyColSr}>{idx + 1}</Text>
+                            <Text style={styles.dishTallyColName}>
+                              {dish.name}
+                            </Text>
+                            <View style={styles.dishTallyCountBadge}>
+                              <Text style={styles.dishTallyColCount}>{dish.quantitySold}</Text>
+                            </View>
+                          </View>
+                        );
+                      })
+                    ) : (
+                      <View style={styles.dishTallyEmptyBox}>
+                        <Text style={styles.dishTallyEmptyText}>
+                          {dishTallySearch
+                            ? `No dishes matching "${dishTallySearch}"`
+                            : 'No dishes sold yet today in this shift.'}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                )}
               </View>
             )}
 
@@ -1711,7 +1755,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
             {/* VIEW 2: MENU MANAGEMENT SUB-SCREEN                        */}
             {/* ========================================================= */}
             {currentView === 'menu_manage' && (
-              <View>
+              <View style={[styles.menuManageContainer, isTablet && styles.tabletConstrainedContainer]}>
                 {/* Top Action & Search Bar */}
                 <View style={styles.menuManageHeaderRow}>
                   <View style={styles.menuSearchBar}>
@@ -1785,10 +1829,14 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                 </ScrollView>
 
                 {/* Dishes List */}
-                {filteredMenuItems.map((dish) => {
-                  const isAvailable = dish.isAvailable ?? true;
-                  return (
-                    <View key={dish.id} style={styles.manageDishCard}>
+                <View style={isTablet ? styles.tabletDishGrid : styles.phoneDishList}>
+                  {filteredMenuItems.map((dish) => {
+                    const isAvailable = dish.isAvailable ?? true;
+                    return (
+                      <View
+                        key={dish.id}
+                        style={[styles.manageDishCard, isTablet && styles.tabletManageDishCard]}
+                      >
                       <View style={styles.manageDishLeft}>
                         <View style={styles.manageDishThumbWrapper}>
                           {dish.imageUrl ? (
@@ -1823,7 +1871,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                               styles.manageDishName,
                               !isAvailable && styles.textLineThrough,
                             ]}
-                            numberOfLines={1}
+                            numberOfLines={isTablet ? 2 : 1}
                           >
                             {dish.name}
                           </Text>
@@ -1879,6 +1927,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
 
                   );
                 })}
+                </View>
               </View>
             )}
 
@@ -1886,7 +1935,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
             {/* VIEW 3: CUSTOMER DIRECTORY & PHONE SYNC SUB-SCREEN        */}
             {/* ========================================================= */}
             {currentView === 'customer_directory' && (
-              <View style={styles.customerContainer}>
+              <View style={[styles.customerContainer, isTablet && styles.tabletConstrainedContainer]}>
                 {/* Hero Summary & Action Buttons Card */}
                 <View style={styles.customerHeroCard}>
                   <View style={styles.customerHeroHeader}>
@@ -1994,70 +2043,75 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                     </Text>
                   </View>
                 ) : (
-                  filteredCustomers.map((cust) => {
-                    const isSent = sentHolidayPhones.includes(cust.phone);
-                    const initial =
-                      cust.name && cust.name !== 'Guest'
-                        ? cust.name.charAt(0).toUpperCase()
-                        : 'G';
-                    return (
-                      <View key={cust.phone} style={styles.customerRowCard}>
-                        {/* Left Section: Avatar + Name & Phone Stack */}
-                        <View style={styles.customerRowLeft}>
-                          <View style={styles.customerAvatar}>
-                            <Text style={styles.customerAvatarText}>{initial}</Text>
+                  <View style={isTablet ? styles.tabletCustomerGrid : styles.phoneCustomerList}>
+                    {filteredCustomers.map((cust) => {
+                      const isSent = sentHolidayPhones.includes(cust.phone);
+                      const initial =
+                        cust.name && cust.name !== 'Guest'
+                          ? cust.name.charAt(0).toUpperCase()
+                          : 'G';
+                      return (
+                        <View
+                          key={cust.phone}
+                          style={[styles.customerRowCard, isTablet && styles.tabletCustomerCard]}
+                        >
+                          {/* Left Section: Avatar + Name & Phone Stack */}
+                          <View style={styles.customerRowLeft}>
+                            <View style={styles.customerAvatar}>
+                              <Text style={styles.customerAvatarText}>{initial}</Text>
+                            </View>
+                            <View style={styles.customerInfoCol}>
+                              <Text style={styles.customerNameText} numberOfLines={1}>
+                                {cust.name}
+                              </Text>
+                              <Text
+                                style={styles.customerPhoneText}
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                                minimumFontScale={0.85}
+                              >
+                                +91 {cust.phone}
+                              </Text>
+                            </View>
                           </View>
-                          <View style={styles.customerInfoCol}>
-                            <Text style={styles.customerNameText} numberOfLines={1}>
-                              {cust.name}
-                            </Text>
-                            <Text
-                              style={styles.customerPhoneText}
-                              numberOfLines={1}
-                              adjustsFontSizeToFit
-                              minimumFontScale={0.85}
+
+                          {/* Right Section: Compact Order Count Pill & WhatsApp Send/Sent Button */}
+                          <View style={styles.customerRowRight}>
+                            <View style={styles.customerVisitBadge}>
+                              <Text style={styles.customerVisitBadgeText} numberOfLines={1}>
+                                {cust.visitCount} {cust.visitCount === 1 ? 'Order' : 'Orders'}
+                              </Text>
+                            </View>
+
+                            <TouchableOpacity
+                              activeOpacity={0.8}
+                              onPress={() => handleSendHolidayMessage(cust)}
+                              style={[
+                                styles.customerSendBtn,
+                                isSent && styles.customerSendBtnSent,
+                              ]}
                             >
-                              +91 {cust.phone}
-                            </Text>
+                              {isSent ? (
+                                <>
+                                  <Check size={12} color={COLORS.forest} strokeWidth={2.4} />
+                                  <Text style={styles.customerSendBtnTextSent} numberOfLines={1}>
+                                    Sent
+                                  </Text>
+                                </>
+                              ) : (
+                                <>
+                                  <MessageSquare size={12} color={COLORS.forest} strokeWidth={2.2} />
+                                  <Text style={styles.customerSendBtnText} numberOfLines={1}>
+                                    Send
+                                  </Text>
+                                </>
+                              )}
+                            </TouchableOpacity>
                           </View>
                         </View>
-
-                        {/* Right Section: Compact Order Count Pill & WhatsApp Send/Sent Button */}
-                        <View style={styles.customerRowRight}>
-                          <View style={styles.customerVisitBadge}>
-                            <Text style={styles.customerVisitBadgeText} numberOfLines={1}>
-                              {cust.visitCount} {cust.visitCount === 1 ? 'Order' : 'Orders'}
-                            </Text>
-                          </View>
-
-                          <TouchableOpacity
-                            activeOpacity={0.8}
-                            onPress={() => handleSendHolidayMessage(cust)}
-                            style={[
-                              styles.customerSendBtn,
-                              isSent && styles.customerSendBtnSent,
-                            ]}
-                          >
-                            {isSent ? (
-                              <>
-                                <Check size={12} color={COLORS.forest} strokeWidth={2.4} />
-                                <Text style={styles.customerSendBtnTextSent} numberOfLines={1}>
-                                  Sent
-                                </Text>
-                              </>
-                            ) : (
-                              <>
-                                <MessageSquare size={12} color={COLORS.forest} strokeWidth={2.2} />
-                                <Text style={styles.customerSendBtnText} numberOfLines={1}>
-                                  Send
-                                </Text>
-                              </>
-                            )}
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    );
-                  })
+                      );
+                    })}
+                  </View>
                 )}
               </View>
             )}
@@ -2641,8 +2695,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardAvoider}
         >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
+          <View style={[styles.modalBackdrop, isTablet && styles.tabletModalBackdrop]}>
+            <View style={[styles.modalCard, isTablet && styles.tabletDishModalCard]}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>
                   {editingDish ? 'Edit Dish' : 'Add New Dish'}
@@ -3101,6 +3155,64 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 2,
   },
+  phoneHubCardsWrapper: {
+    gap: SPACING.md,
+  },
+  tabletHubGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    width: '100%',
+  },
+  tabletHubCard: {
+    width: '48.8%',
+    marginBottom: 0,
+  },
+  tabletOrderGridRow: {
+    gap: 12,
+    alignItems: 'flex-start',
+  },
+  tabletHistoryCard: {
+    flex: 1,
+    maxWidth: '49%',
+    marginBottom: 12,
+  },
+  tabletConstrainedContainer: {
+    maxWidth: 960,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  dishTallyGridTablet: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    padding: 8,
+  },
+  dishTallyCardTablet: {
+    width: '48.8%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: COLORS.white,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+  },
+  dishTallyCardLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    marginRight: 8,
+  },
+  dishTallyColNameTablet: {
+    fontSize: 13,
+    color: COLORS.organic,
+    ...FONTS.bold,
+    flex: 1,
+  },
   // DISH TALLY STYLES
   dishTallyContainer: {
     paddingTop: SPACING.xs,
@@ -3349,6 +3461,25 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.ivory,
     ...FONTS.bold,
+  },
+  menuManageContainer: {
+    width: '100%',
+    paddingBottom: SPACING.xxl,
+  },
+  tabletDishGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    width: '100%',
+  },
+  phoneDishList: {
+    width: '100%',
+  },
+  tabletManageDishCard: {
+    flex: 1,
+    minWidth: '48%',
+    maxWidth: '49.2%',
+    marginBottom: 0,
   },
   manageDishCard: {
     flexDirection: 'row',
@@ -3791,6 +3922,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: SPACING.lg,
   },
+  tabletModalBackdrop: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   modalCard: {
     backgroundColor: COLORS.ivory,
     borderRadius: 18,
@@ -3801,6 +3936,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 10,
     elevation: 8,
+  },
+  tabletDishModalCard: {
+    maxWidth: 580,
+    width: '92%',
+    alignSelf: 'center',
+    borderRadius: 20,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -4806,6 +4947,21 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 18,
     ...FONTS.regular,
+  },
+  tabletCustomerGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    width: '100%',
+  },
+  phoneCustomerList: {
+    gap: SPACING.md,
+    width: '100%',
+  },
+  tabletCustomerCard: {
+    flex: 1,
+    minWidth: '48%',
+    maxWidth: '49.2%',
   },
   customerRowCard: {
     flexDirection: 'row',

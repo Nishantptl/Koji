@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Image, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, Image, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { Plus, Minus, Utensils, Ban } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { MenuItem } from '../types';
 import { VegBadge } from './VegBadge';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 
 interface MenuItemCardProps {
@@ -11,6 +12,7 @@ interface MenuItemCardProps {
   quantity: number;
   onIncrement: (item: MenuItem) => void;
   onDecrement: (item: MenuItem) => void;
+  style?: StyleProp<ViewStyle>;
 }
 
 export const MenuItemCard: React.FC<MenuItemCardProps> = ({
@@ -18,7 +20,9 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
   quantity,
   onIncrement,
   onDecrement,
+  style,
 }) => {
+  const { isTablet } = useResponsiveLayout();
   const isInCart = quantity > 0;
   const isAvailable = item.isAvailable ?? true;
   const [imageError, setImageError] = useState(false);
@@ -51,6 +55,8 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
         styles.card,
         isInCart && styles.cardActive,
         !isAvailable && styles.cardDisabled,
+        isTablet && styles.cardTablet,
+        style,
       ]}
     >
       <View style={styles.contentRow}>
@@ -82,8 +88,12 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
             <View style={styles.titleWithVeg}>
               <VegBadge isVeg={item.isVeg} size={14} />
               <Text
-                style={[styles.name, !isAvailable && styles.textDisabled]}
-                numberOfLines={1}
+                style={[
+                  styles.name,
+                  isTablet && styles.nameTablet,
+                  !isAvailable && styles.textDisabled,
+                ]}
+                numberOfLines={isTablet ? 2 : 1}
                 ellipsizeMode="tail"
               >
                 {item.name}
@@ -166,6 +176,9 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  cardTablet: {
+    paddingHorizontal: 10,
+  },
   cardActive: {
     borderColor: COLORS.amber,
     backgroundColor: COLORS.amberTint,
@@ -236,6 +249,10 @@ const styles = StyleSheet.create({
     ...FONTS.bold,
     lineHeight: 19,
     flex: 1,
+  },
+  nameTablet: {
+    fontSize: 13.5,
+    lineHeight: 17,
   },
   textDisabled: {
     color: COLORS.slate,

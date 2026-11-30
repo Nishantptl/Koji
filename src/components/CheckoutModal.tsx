@@ -37,6 +37,7 @@ import {
   setAutoPrintPreference,
 } from '../services/printService';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 
 interface CheckoutModalProps {
   visible: boolean;
@@ -80,6 +81,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   onConfirm,
   isSubmitting = false,
 }) => {
+  const { isTablet, modalMaxWidth } = useResponsiveLayout();
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [notes, setNotes] = useState('');
@@ -411,7 +413,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       onRequestClose={handleClose}
       statusBarTranslucent
     >
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, isTablet && styles.tabletBackdrop]}>
         {/* Backdrop Tap Outside Dismissal */}
         <TouchableWithoutFeedback onPress={handleClose}>
           <View style={styles.backdropDismissArea} />
@@ -420,9 +422,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
-          style={styles.keyboardAvoid}
+          style={[styles.keyboardAvoid, isTablet && styles.tabletKeyboardAvoid]}
         >
-          <View style={styles.sheetContainer}>
+          <View style={[styles.sheetContainer, isTablet && { maxWidth: modalMaxWidth, width: '90%', alignSelf: 'center', borderRadius: 20 }]}>
             {/* Sheet Drag Indicator */}
             <View style={styles.dragBarContainer}>
               <View style={styles.dragBar} />
@@ -1032,6 +1034,14 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     width: '100%',
     maxHeight: '92%',
+  },
+  tabletBackdrop: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  tabletKeyboardAvoid: {
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   sheetContainer: {
     backgroundColor: COLORS.ivory,

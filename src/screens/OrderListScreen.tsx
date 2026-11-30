@@ -29,6 +29,7 @@ import { PaymentModal } from '../components/PaymentModal';
 import { PrintOrderModal } from '../components/PrintOrderModal';
 import { RefundModal } from '../components/RefundModal';
 import { KojiConfirmModal, KojiConfirmModalProps } from '../components/KojiConfirmModal';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import {
   printAddonStationKots,
   printStationKots,
@@ -77,6 +78,8 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
 }) => {
   // Operational safeguard: Prevent screen dimming/sleeping during active kitchen timeline shift
   useKeepAwake();
+
+  const { isTablet } = useResponsiveLayout();
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [metrics, setMetrics] = useState<DailyMetrics>({
@@ -238,13 +241,15 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
       onPrimaryPress: async () => {
         setConfirmModal(null);
         if (alreadyPaid > 0) {
-          setRefundModal({
-            visible: true,
-            order,
-            refundAmount: alreadyPaid,
-            reason: 'Entire Order Cancelled',
-            isFullOrderCancellation: true,
-          });
+          setTimeout(() => {
+            setRefundModal({
+              visible: true,
+              order,
+              refundAmount: alreadyPaid,
+              reason: 'Entire Order Cancelled',
+              isFullOrderCancellation: true,
+            });
+          }, 150);
         } else {
           try {
             const updated = await cancelFullOrder(order.id, 'Cash', 'Cancelled by cashier');
@@ -356,17 +361,19 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
 
       if (alreadyPaid > newGrandTotal) {
         const refundDue = alreadyPaid - newGrandTotal;
-        setRefundModal({
-          visible: true,
-          order,
-          refundAmount: refundDue,
-          reason: `${item.name} (${qtyToCancel}x) Cancelled`,
-          isFullOrderCancellation: false,
-          itemIndex,
-          cancelQuantity: qtyToCancel,
-          cancelledItem: item,
-          cancelledQty: qtyToCancel,
-        });
+        setTimeout(() => {
+          setRefundModal({
+            visible: true,
+            order,
+            refundAmount: refundDue,
+            reason: `${item.name} (${qtyToCancel}x) Cancelled`,
+            isFullOrderCancellation: false,
+            itemIndex,
+            cancelQuantity: qtyToCancel,
+            cancelledItem: item,
+            cancelledQty: qtyToCancel,
+          });
+        }, 150);
         return;
       }
 
@@ -852,6 +859,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
     return (
       <OrderTicketCard
         order={item}
+        style={isTablet ? styles.tabletOrderCard : undefined}
         onPrint={(ord) => setPrintingOrder(ord)}
         onEdit={(ord) => setEditingOrder(ord)}
         onPayment={(ord) => {
@@ -890,7 +898,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
       />
 
       {/* Daily Metrics Summary Card (Collapsible Dropdown - Hidden by default) */}
-      <View style={styles.metricsCard}>
+      <View style={[styles.metricsCard, isTablet && styles.tabletConstrainedContainer]}>
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={toggleShiftStats}
@@ -992,7 +1000,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
       </View>
 
       {/* Top Filter Tabs: "Active Orders" vs "All Orders" vs "Unpaid" (Strictly Current Day) */}
-      <View style={styles.timelineTabsWrapper}>
+      <View style={[styles.timelineTabsWrapper, isTablet && styles.tabletConstrainedContainer]}>
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => {
@@ -1088,7 +1096,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
 
       {/* Search Bar (if today orders exist) */}
       {todayOrders.length > 0 && (
-        <View style={styles.searchContainer}>
+        <View style={[styles.searchContainer, isTablet && styles.tabletConstrainedContainer]}>
           <View style={styles.searchBar}>
             <Search size={16} color={COLORS.natural} />
             <TextInput
@@ -1105,9 +1113,12 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
 
       {/* Orders Timeline */}
       <FlatList
+        key={isTablet ? 'tablet-orders' : 'phone-orders'}
         data={filteredOrders}
         keyExtractor={(item) => item.id}
         renderItem={renderOrderCard}
+        numColumns={isTablet ? 2 : 1}
+        columnWrapperStyle={isTablet ? styles.tabletOrderGridRow : undefined}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -1118,6 +1129,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
         }
         contentContainerStyle={[
           styles.listContainer,
+          isTablet && styles.tabletConstrainedContainer,
           filteredOrders.length === 0 && styles.listContainerEmpty,
         ]}
         showsVerticalScrollIndicator={false}
@@ -1957,5 +1969,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.ivory,
     ...FONTS.bold,
+  },
+  tabletOrderGridRow: {
+    gap: 12,
+    alignItems: 'flex-start',
+  },
+  tabletOrderCard: {
+    flex: 1,
+    maxWidth: '49%',
+    marginBottom: 12,
+  },
+  tabletConstrainedContainer: {
+    maxWidth: 960,
+    width: '100%',
+    alignSelf: 'center',
   },
 });

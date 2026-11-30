@@ -33,6 +33,7 @@ import {
   getUpiConfig,
 } from '../services/storage';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 
 interface QuickDrinksModalProps {
   visible: boolean;
@@ -45,6 +46,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
   onClose,
   onSaleCompleted,
 }) => {
+  const { isTablet, modalMaxWidth } = useResponsiveLayout();
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [upiConfig, setUpiConfig] = useState<UpiConfig>({
     upiId: '',
@@ -258,7 +260,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
       onRequestClose={handleModalClose}
       statusBarTranslucent
     >
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, isTablet && styles.tabletBackdrop]}>
         <TouchableWithoutFeedback onPress={handleModalClose}>
           <View style={styles.backdropDismissArea} />
         </TouchableWithoutFeedback>
@@ -266,9 +268,9 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
-          style={styles.keyboardAvoid}
+          style={[styles.keyboardAvoid, isTablet && styles.tabletKeyboardAvoid]}
         >
-          <View style={styles.sheetContainer}>
+          <View style={[styles.sheetContainer, isTablet && { maxWidth: modalMaxWidth, width: '90%', alignSelf: 'center', borderRadius: 20 }]}>
             {/* Sheet Drag Indicator */}
             <View style={styles.dragBarContainer}>
               <View style={styles.dragBar} />
@@ -653,6 +655,14 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     width: '100%',
     maxHeight: '92%',
+  },
+  tabletBackdrop: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  tabletKeyboardAvoid: {
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   sheetContainer: {
     backgroundColor: COLORS.ivory,

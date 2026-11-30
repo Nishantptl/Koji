@@ -37,6 +37,8 @@ import { CheckoutModal } from '../components/CheckoutModal';
 import { QuickDrinksModal } from '../components/QuickDrinksModal';
 import { TokenBadge } from '../components/TokenBadge';
 import { KojiConfirmModal, KojiConfirmModalProps } from '../components/KojiConfirmModal';
+import { TabletOrderPane } from '../components/TabletOrderPane';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import { useCart } from '../context/CartContext';
 import {
   saveOrder,
@@ -63,6 +65,8 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
 }) => {
   // Operational safeguard: Prevent screen dimming/sleeping during active counter shift
   useKeepAwake();
+
+  const { isTablet } = useResponsiveLayout();
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>(defaultMenuSeed as MenuItem[]);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -463,6 +467,345 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
     }
   };
 
+  // Shared UI blocks for Phone & Tablet workstations
+  const topGridElement = (
+    <View style={styles.topGridContainer}>
+      {/* Row 1: Veg Sushi & Non-Veg Sushi */}
+      <View style={styles.topGridRow}>
+        {/* Card 1: Veg Sushi */}
+        <View
+          style={[
+            styles.waitCard,
+            vegSushiEffectiveUrgency === 'low' && styles.waitCardLow,
+            vegSushiEffectiveUrgency === 'medium' && styles.waitCardMedium,
+            vegSushiEffectiveUrgency === 'high' && styles.waitCardHigh,
+          ]}
+        >
+          <View style={styles.waitCardHeaderRow}>
+            <View style={styles.waitCardTitleGroup}>
+              <VegBadge isVeg={true} size={11} />
+              <Text
+                style={[
+                  styles.waitCardTitleText,
+                  vegSushiEffectiveUrgency === 'low' && styles.waitCardTitleLow,
+                  vegSushiEffectiveUrgency === 'medium' && styles.waitCardTitleMedium,
+                  vegSushiEffectiveUrgency === 'high' && styles.waitCardTitleHigh,
+                ]}
+                numberOfLines={1}
+              >
+                Veg
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.waitCardTimeText,
+                vegSushiEffectiveUrgency === 'low' && styles.waitCardTimeLow,
+                vegSushiEffectiveUrgency === 'medium' && styles.waitCardTimeMedium,
+                vegSushiEffectiveUrgency === 'high' && styles.waitCardTimeHigh,
+              ]}
+              numberOfLines={1}
+            >
+              {vegSushiTimeText}
+            </Text>
+          </View>
+          <Text
+            style={[
+              styles.waitCardSubtitleText,
+              vegSushiEffectiveUrgency === 'low' && styles.waitCardSubLow,
+              vegSushiEffectiveUrgency === 'medium' && styles.waitCardSubMedium,
+              vegSushiEffectiveUrgency === 'high' && styles.waitCardSubHigh,
+            ]}
+            numberOfLines={1}
+          >
+            {`${waitEstimates.vegSushi.pendingCount} in queue`}
+            {currentCartVegSushiCount > 0 && vegSushiCartEstimate && (
+              <Text style={styles.waitCardCartAddonText}>
+                {` • +${currentCartVegSushiCount} cart`}
+              </Text>
+            )}
+          </Text>
+        </View>
+
+        {/* Card 2: Non-Veg Sushi */}
+        <View
+          style={[
+            styles.waitCard,
+            nonVegSushiEffectiveUrgency === 'low' && styles.waitCardLow,
+            nonVegSushiEffectiveUrgency === 'medium' && styles.waitCardMedium,
+            nonVegSushiEffectiveUrgency === 'high' && styles.waitCardHigh,
+          ]}
+        >
+          <View style={styles.waitCardHeaderRow}>
+            <View style={styles.waitCardTitleGroup}>
+              <VegBadge isVeg={false} size={11} />
+              <Text
+                style={[
+                  styles.waitCardTitleText,
+                  nonVegSushiEffectiveUrgency === 'low' && styles.waitCardTitleLow,
+                  nonVegSushiEffectiveUrgency === 'medium' && styles.waitCardTitleMedium,
+                  nonVegSushiEffectiveUrgency === 'high' && styles.waitCardTitleHigh,
+                ]}
+                numberOfLines={1}
+              >
+                Non-Veg
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.waitCardTimeText,
+                nonVegSushiEffectiveUrgency === 'low' && styles.waitCardTimeLow,
+                nonVegSushiEffectiveUrgency === 'medium' && styles.waitCardTimeMedium,
+                nonVegSushiEffectiveUrgency === 'high' && styles.waitCardTimeHigh,
+              ]}
+              numberOfLines={1}
+            >
+              {nonVegSushiTimeText}
+            </Text>
+          </View>
+          <Text
+            style={[
+              styles.waitCardSubtitleText,
+              nonVegSushiEffectiveUrgency === 'low' && styles.waitCardSubLow,
+              nonVegSushiEffectiveUrgency === 'medium' && styles.waitCardSubMedium,
+              nonVegSushiEffectiveUrgency === 'high' && styles.waitCardSubHigh,
+            ]}
+            numberOfLines={1}
+          >
+            {`${waitEstimates.nonVegSushi.pendingCount} in queue`}
+            {currentCartNonVegSushiCount > 0 && nonVegSushiCartEstimate && (
+              <Text style={styles.waitCardCartAddonText}>
+                {` • +${currentCartNonVegSushiCount} cart`}
+              </Text>
+            )}
+          </Text>
+        </View>
+      </View>
+
+      {/* Row 2: Kitchen & Quick Drinks */}
+      <View style={styles.topGridRow}>
+        {/* Card 3: Kitchen Wait */}
+        <View
+          style={[
+            styles.waitCard,
+            kitchenEffectiveUrgency === 'low' && styles.waitCardLow,
+            kitchenEffectiveUrgency === 'medium' && styles.waitCardMedium,
+            kitchenEffectiveUrgency === 'high' && styles.waitCardHigh,
+          ]}
+        >
+          <View style={styles.waitCardHeaderRow}>
+            <View style={styles.waitCardTitleGroup}>
+              <Zap
+                size={12}
+                color={
+                  kitchenEffectiveUrgency === 'high'
+                    ? '#DC2626'
+                    : kitchenEffectiveUrgency === 'medium'
+                    ? '#B45309'
+                    : '#15803D'
+                }
+                strokeWidth={2.4}
+              />
+              <Text
+                style={[
+                  styles.waitCardTitleText,
+                  kitchenEffectiveUrgency === 'low' && styles.waitCardTitleLow,
+                  kitchenEffectiveUrgency === 'medium' && styles.waitCardTitleMedium,
+                  kitchenEffectiveUrgency === 'high' && styles.waitCardTitleHigh,
+                ]}
+                numberOfLines={1}
+              >
+                Kitchen
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.waitCardTimeText,
+                kitchenEffectiveUrgency === 'low' && styles.waitCardTimeLow,
+                kitchenEffectiveUrgency === 'medium' && styles.waitCardTimeMedium,
+                kitchenEffectiveUrgency === 'high' && styles.waitCardTimeHigh,
+              ]}
+              numberOfLines={1}
+            >
+              {kitchenTimeText}
+            </Text>
+          </View>
+          <Text
+            style={[
+              styles.waitCardSubtitleText,
+              kitchenEffectiveUrgency === 'low' && styles.waitCardSubLow,
+              kitchenEffectiveUrgency === 'medium' && styles.waitCardSubMedium,
+              kitchenEffectiveUrgency === 'high' && styles.waitCardSubHigh,
+            ]}
+            numberOfLines={1}
+          >
+            {`${waitEstimates.kitchen.pendingCount} in queue`}
+            {currentCartKitchenCount > 0 && kitchenCartEstimate && (
+              <Text style={styles.waitCardCartAddonText}>
+                {` • +${currentCartKitchenCount} cart`}
+              </Text>
+            )}
+          </Text>
+        </View>
+
+        {/* Card 4: Quick Drinks Action Button */}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => setIsQuickDrinksOpen(true)}
+          style={styles.quickDrinksGridCard}
+          accessibilityLabel="Quick Drinks Express Sale"
+        >
+          <View style={styles.quickDrinksCardHeaderRow}>
+            <View style={styles.quickDrinksCardTitleGroup}>
+              <CupSoda size={13} color={COLORS.forest} strokeWidth={2.4} />
+              <Text style={styles.quickDrinksCardTitleText}>Quick Drinks</Text>
+            </View>
+            {shiftDrinksCount > 0 && (
+              <View style={styles.quickDrinksSoldBadge}>
+                <Text style={styles.quickDrinksSoldBadgeText}>
+                  {shiftDrinksCount}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text style={styles.quickDrinksCardSubtext} numberOfLines={1}>
+            {shiftDrinksCount > 0 ? `${shiftDrinksCount} drinks sold today` : 'Water & Diet Coke Express'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
+  const searchBarElement = (
+    <View style={styles.searchRowContainer}>
+      <View style={styles.searchBar}>
+        <Search size={16} color={COLORS.natural} style={styles.searchIcon} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search dishes (e.g. Wok, Dumpling)..."
+          placeholderTextColor={COLORS.natural}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          autoCorrect={false}
+          returnKeyType="search"
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity
+            onPress={handleClearSearch}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={styles.clearSearchBtn}
+          >
+            <X size={14} color={COLORS.natural} />
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+
+  const emptyListElement = (
+    <View style={styles.emptyContainer}>
+      <Sparkles size={32} color={COLORS.natural} />
+      <Text style={styles.emptyTitle}>No dishes match your filter</Text>
+      <Text style={styles.emptySubtitle}>
+        Try searching with another keyword or select another category.
+      </Text>
+      {searchQuery.length > 0 && (
+        <TouchableOpacity
+          onPress={() => {
+            setSearchQuery('');
+          }}
+          style={styles.resetFiltersBtn}
+        >
+          <Text style={styles.resetFiltersBtnText}>Clear Search</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+
+  // =========================================================================
+  // TABLET POS WORKSTATION (2-PANE SPLIT VIEW for width >= 768px)
+  // =========================================================================
+  if (isTablet) {
+    return (
+      <View style={[styles.container, styles.tabletContainer]}>
+        {/* Left Pane (flex: 0.62): Header, 2x2 Station Grid, Search & 2-Col Menu Grid */}
+        <View style={styles.tabletLeftPane}>
+          <BrandHeader
+            subtitle="Asian Crafted Fusion"
+            rightElement={
+              <View style={styles.tokenContainer}>
+                <Text style={styles.tokenLabel}>NEXT TOKEN</Text>
+                <TokenBadge token={nextToken} variant="apricot" size="md" />
+              </View>
+            }
+          />
+
+          {topGridElement}
+          {searchBarElement}
+
+          <FlatList
+            key="tablet-menu-grid"
+            data={filteredItems}
+            keyExtractor={(item) => item.id}
+            numColumns={2}
+            columnWrapperStyle={styles.tabletGridRow}
+            renderItem={({ item }) => (
+              <MenuItemCard
+                item={item}
+                quantity={cart[item.id]?.quantity || 0}
+                onIncrement={handleIncrement}
+                onDecrement={handleDecrement}
+                style={styles.tabletMenuItem}
+              />
+            )}
+            contentContainerStyle={[
+              styles.listContent,
+              filteredItems.length === 0 && styles.listContentEmpty,
+            ]}
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={emptyListElement}
+          />
+        </View>
+
+        {/* Right Pane (flex: 0.38): Permanent Elevated Current Order Workstation */}
+        <View style={styles.tabletRightPane}>
+          <TabletOrderPane
+            nextToken={nextToken}
+            items={cartItemsList}
+            totalAmount={totalAmount}
+            totalQuantity={totalQuantity}
+            menuItems={menuItems}
+            onIncrement={handleIncrement}
+            onDecrement={handleDecrement}
+            onClearCart={handleClearCart}
+            onConfirmOrder={handleConfirmOrder}
+            isSubmitting={isSubmitting}
+          />
+        </View>
+
+        {/* Quick Drinks Express Sale Modal */}
+        <QuickDrinksModal
+          visible={isQuickDrinksOpen}
+          onClose={() => setIsQuickDrinksOpen(false)}
+          onSaleCompleted={handleQuickDrinkSaleCompleted}
+        />
+
+        {/* Universal Kōji Confirmation / Notice Modal */}
+        {confirmModal && (
+          <KojiConfirmModal
+            {...confirmModal}
+            onClose={() => {
+              confirmModal.onClose?.();
+              setConfirmModal(null);
+            }}
+          />
+        )}
+      </View>
+    );
+  }
+
+  // =========================================================================
+  // PHONE POS WORKSTATION (< 768px - Single-Column Layout 100% UNTOUCHED)
+  // =========================================================================
   return (
     <View style={styles.container}>
       {/* Brand Header with Logo Asset & Next Token Badge */}
@@ -477,235 +820,10 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
       />
 
       {/* 2x2 Top Grid: Veg Sushi, Non-Veg Sushi, Kitchen, Quick Drinks */}
-      <View style={styles.topGridContainer}>
-        {/* Row 1: Veg Sushi & Non-Veg Sushi */}
-        <View style={styles.topGridRow}>
-          {/* Card 1: Veg Sushi */}
-          <View
-            style={[
-              styles.waitCard,
-              vegSushiEffectiveUrgency === 'low' && styles.waitCardLow,
-              vegSushiEffectiveUrgency === 'medium' && styles.waitCardMedium,
-              vegSushiEffectiveUrgency === 'high' && styles.waitCardHigh,
-            ]}
-          >
-            <View style={styles.waitCardHeaderRow}>
-              <View style={styles.waitCardTitleGroup}>
-                <VegBadge isVeg={true} size={11} />
-                <Text
-                  style={[
-                    styles.waitCardTitleText,
-                    vegSushiEffectiveUrgency === 'low' && styles.waitCardTitleLow,
-                    vegSushiEffectiveUrgency === 'medium' && styles.waitCardTitleMedium,
-                    vegSushiEffectiveUrgency === 'high' && styles.waitCardTitleHigh,
-                  ]}
-                  numberOfLines={1}
-                >
-                  Veg
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.waitCardTimeText,
-                  vegSushiEffectiveUrgency === 'low' && styles.waitCardTimeLow,
-                  vegSushiEffectiveUrgency === 'medium' && styles.waitCardTimeMedium,
-                  vegSushiEffectiveUrgency === 'high' && styles.waitCardTimeHigh,
-                ]}
-                numberOfLines={1}
-              >
-                {vegSushiTimeText}
-              </Text>
-            </View>
-            <Text
-              style={[
-                styles.waitCardSubtitleText,
-                vegSushiEffectiveUrgency === 'low' && styles.waitCardSubLow,
-                vegSushiEffectiveUrgency === 'medium' && styles.waitCardSubMedium,
-                vegSushiEffectiveUrgency === 'high' && styles.waitCardSubHigh,
-              ]}
-              numberOfLines={1}
-            >
-              {`${waitEstimates.vegSushi.pendingCount} in queue`}
-              {currentCartVegSushiCount > 0 && vegSushiCartEstimate && (
-                <Text style={styles.waitCardCartAddonText}>
-                  {` • +${currentCartVegSushiCount} cart`}
-                </Text>
-              )}
-            </Text>
-          </View>
-
-          {/* Card 2: Non-Veg Sushi */}
-          <View
-            style={[
-              styles.waitCard,
-              nonVegSushiEffectiveUrgency === 'low' && styles.waitCardLow,
-              nonVegSushiEffectiveUrgency === 'medium' && styles.waitCardMedium,
-              nonVegSushiEffectiveUrgency === 'high' && styles.waitCardHigh,
-            ]}
-          >
-            <View style={styles.waitCardHeaderRow}>
-              <View style={styles.waitCardTitleGroup}>
-                <VegBadge isVeg={false} size={11} />
-                <Text
-                  style={[
-                    styles.waitCardTitleText,
-                    nonVegSushiEffectiveUrgency === 'low' && styles.waitCardTitleLow,
-                    nonVegSushiEffectiveUrgency === 'medium' && styles.waitCardTitleMedium,
-                    nonVegSushiEffectiveUrgency === 'high' && styles.waitCardTitleHigh,
-                  ]}
-                  numberOfLines={1}
-                >
-                  Non-Veg
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.waitCardTimeText,
-                  nonVegSushiEffectiveUrgency === 'low' && styles.waitCardTimeLow,
-                  nonVegSushiEffectiveUrgency === 'medium' && styles.waitCardTimeMedium,
-                  nonVegSushiEffectiveUrgency === 'high' && styles.waitCardTimeHigh,
-                ]}
-                numberOfLines={1}
-              >
-                {nonVegSushiTimeText}
-              </Text>
-            </View>
-            <Text
-              style={[
-                styles.waitCardSubtitleText,
-                nonVegSushiEffectiveUrgency === 'low' && styles.waitCardSubLow,
-                nonVegSushiEffectiveUrgency === 'medium' && styles.waitCardSubMedium,
-                nonVegSushiEffectiveUrgency === 'high' && styles.waitCardSubHigh,
-              ]}
-              numberOfLines={1}
-            >
-              {`${waitEstimates.nonVegSushi.pendingCount} in queue`}
-              {currentCartNonVegSushiCount > 0 && nonVegSushiCartEstimate && (
-                <Text style={styles.waitCardCartAddonText}>
-                  {` • +${currentCartNonVegSushiCount} cart`}
-                </Text>
-              )}
-            </Text>
-          </View>
-        </View>
-
-        {/* Row 2: Kitchen & Quick Drinks */}
-        <View style={styles.topGridRow}>
-          {/* Card 3: Kitchen Wait */}
-          <View
-            style={[
-              styles.waitCard,
-              kitchenEffectiveUrgency === 'low' && styles.waitCardLow,
-              kitchenEffectiveUrgency === 'medium' && styles.waitCardMedium,
-              kitchenEffectiveUrgency === 'high' && styles.waitCardHigh,
-            ]}
-          >
-            <View style={styles.waitCardHeaderRow}>
-              <View style={styles.waitCardTitleGroup}>
-                <Zap
-                  size={12}
-                  color={
-                    kitchenEffectiveUrgency === 'high'
-                      ? '#DC2626'
-                      : kitchenEffectiveUrgency === 'medium'
-                      ? '#B45309'
-                      : '#15803D'
-                  }
-                  strokeWidth={2.4}
-                />
-                <Text
-                  style={[
-                    styles.waitCardTitleText,
-                    kitchenEffectiveUrgency === 'low' && styles.waitCardTitleLow,
-                    kitchenEffectiveUrgency === 'medium' && styles.waitCardTitleMedium,
-                    kitchenEffectiveUrgency === 'high' && styles.waitCardTitleHigh,
-                  ]}
-                  numberOfLines={1}
-                >
-                  Kitchen
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.waitCardTimeText,
-                  kitchenEffectiveUrgency === 'low' && styles.waitCardTimeLow,
-                  kitchenEffectiveUrgency === 'medium' && styles.waitCardTimeMedium,
-                  kitchenEffectiveUrgency === 'high' && styles.waitCardTimeHigh,
-                ]}
-                numberOfLines={1}
-              >
-                {kitchenTimeText}
-              </Text>
-            </View>
-            <Text
-              style={[
-                styles.waitCardSubtitleText,
-                kitchenEffectiveUrgency === 'low' && styles.waitCardSubLow,
-                kitchenEffectiveUrgency === 'medium' && styles.waitCardSubMedium,
-                kitchenEffectiveUrgency === 'high' && styles.waitCardSubHigh,
-              ]}
-              numberOfLines={1}
-            >
-              {`${waitEstimates.kitchen.pendingCount} in queue`}
-              {currentCartKitchenCount > 0 && kitchenCartEstimate && (
-                <Text style={styles.waitCardCartAddonText}>
-                  {` • +${currentCartKitchenCount} cart`}
-                </Text>
-              )}
-            </Text>
-          </View>
-
-          {/* Card 4: Quick Drinks Action Button */}
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setIsQuickDrinksOpen(true)}
-            style={styles.quickDrinksGridCard}
-            accessibilityLabel="Quick Drinks Express Sale"
-          >
-            <View style={styles.quickDrinksCardHeaderRow}>
-              <View style={styles.quickDrinksCardTitleGroup}>
-                <CupSoda size={13} color={COLORS.forest} strokeWidth={2.4} />
-                <Text style={styles.quickDrinksCardTitleText}>Quick Drinks</Text>
-              </View>
-              {shiftDrinksCount > 0 && (
-                <View style={styles.quickDrinksSoldBadge}>
-                  <Text style={styles.quickDrinksSoldBadgeText}>
-                    {shiftDrinksCount}
-                  </Text>
-                </View>
-              )}
-            </View>
-            <Text style={styles.quickDrinksCardSubtext} numberOfLines={1}>
-              {shiftDrinksCount > 0 ? `${shiftDrinksCount} drinks sold today` : 'Water & Diet Coke Express'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      {topGridElement}
 
       {/* Full-Width Search Bar */}
-      <View style={styles.searchRowContainer}>
-        <View style={styles.searchBar}>
-          <Search size={16} color={COLORS.natural} style={styles.searchIcon} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search dishes (e.g. Wok, Dumpling)..."
-            placeholderTextColor={COLORS.natural}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            autoCorrect={false}
-            returnKeyType="search"
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity
-              onPress={handleClearSearch}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={styles.clearSearchBtn}
-            >
-              <X size={14} color={COLORS.natural} />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
+      {searchBarElement}
 
       {/* Food Menu List */}
       <FlatList
@@ -725,25 +843,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
           filteredItems.length === 0 && styles.listContentEmpty,
         ]}
         showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <Sparkles size={32} color={COLORS.natural} />
-            <Text style={styles.emptyTitle}>No dishes match your filter</Text>
-            <Text style={styles.emptySubtitle}>
-              Try searching with another keyword or select another category.
-            </Text>
-            {searchQuery.length > 0 && (
-              <TouchableOpacity
-                onPress={() => {
-                  setSearchQuery('');
-                }}
-                style={styles.resetFiltersBtn}
-              >
-                <Text style={styles.resetFiltersBtnText}>Clear Search</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        }
+        ListEmptyComponent={emptyListElement}
       />
 
       {/* Persistent Bottom Action Bar */}
@@ -1125,5 +1225,27 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: COLORS.textMuted,
     ...FONTS.medium,
+  },
+  tabletContainer: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingTop: 4,
+  },
+  tabletLeftPane: {
+    flex: 0.62,
+    height: '100%',
+  },
+  tabletRightPane: {
+    flex: 0.38,
+    height: '100%',
+    paddingBottom: 8,
+  },
+  tabletGridRow: {
+    gap: 10,
+  },
+  tabletMenuItem: {
+    flex: 1,
+    marginHorizontal: 0,
   },
 });

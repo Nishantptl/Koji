@@ -5,6 +5,8 @@ import {
   TouchableOpacity,
   StyleSheet,
   Linking,
+  StyleProp,
+  ViewStyle,
 } from 'react-native';
 import {
   Printer,
@@ -29,6 +31,7 @@ import {
 } from '../services/storage';
 import { COLORS } from '../theme/colors';
 import { FONTS } from '../constants/theme';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 
 export interface OrderTicketCardProps {
   order: Order;
@@ -40,6 +43,7 @@ export interface OrderTicketCardProps {
   onNotifyDishReady?: (order: Order, item: CartItem, index: number) => void;
   onIncrementServed?: (orderId: string, index: number) => void;
   onCancelItem?: (orderId: string, index: number) => void;
+  style?: StyleProp<ViewStyle>;
 }
 
 export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
@@ -52,7 +56,9 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
   onNotifyDishReady,
   onIncrementServed,
   onCancelItem,
+  style,
 }) => {
+  const { isTablet } = useResponsiveLayout();
   const isToday = isOrderFromToday(order.timestamp);
   const timeStr = formatTime(order.timestamp);
   const dateStr = formatDate(order.timestamp);
@@ -97,7 +103,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
     : 'Payment';
 
   return (
-    <View style={[styles.orderCard, isPreparing && styles.orderCardActive]}>
+    <View style={[styles.orderCard, isPreparing && styles.orderCardActive, style]}>
       {/* ========================================================= */}
       {/* 1. HEADER ROW: Token + Centered (Order Type / Time) + Print Beside Amount */}
       {/* ========================================================= */}
@@ -173,17 +179,17 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
       {/* 2. PRIMARY ACTION BAR (Fixed Equal-Width Buttons flex: 1)  */}
       {/* ========================================================= */}
       <View style={styles.statusBarRow}>
-        <View style={styles.actionBarGroup}>
+        <View style={[styles.actionBarGroup, isTablet && styles.tabletActionBarGroup]}>
           {/* Left: Soft Mint-Green Fill [ ✎ Edit Order ] */}
           {isCancelled ? (
-            <View style={[styles.actionBtnEdit, styles.actionBtnDisabled]}>
+            <View style={[styles.actionBtnEdit, isTablet && styles.tabletActionBtn, styles.actionBtnDisabled]}>
               <Edit3
                 size={12}
                 color={COLORS.slate}
                 strokeWidth={2.2}
               />
               <Text
-                style={[styles.actionBtnEditText, styles.actionBtnTextDisabled]}
+                style={[styles.actionBtnEditText, isTablet && styles.tabletActionBtnText, styles.actionBtnTextDisabled]}
                 numberOfLines={1}
                 adjustsFontSizeToFit={true}
                 minimumFontScale={0.85}
@@ -195,7 +201,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
             <TouchableOpacity
               activeOpacity={0.75}
               onPress={() => onEdit?.(order)}
-              style={styles.actionBtnEdit}
+              style={[styles.actionBtnEdit, isTablet && styles.tabletActionBtn]}
               hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
             >
               <Edit3
@@ -204,7 +210,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
                 strokeWidth={2.2}
               />
               <Text
-                style={styles.actionBtnEditText}
+                style={[styles.actionBtnEditText, isTablet && styles.tabletActionBtnText]}
                 numberOfLines={1}
                 adjustsFontSizeToFit={true}
                 minimumFontScale={0.85}
@@ -216,10 +222,10 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
 
           {/* Center: Warm Amber (Pending) or Mint Green (Paid) or Soft Red (Refunded) */}
           {isRefunded ? (
-            <View style={[styles.actionBtnPayment, styles.paymentPillRefunded]}>
+            <View style={[styles.actionBtnPayment, isTablet && styles.tabletActionBtn, styles.paymentPillRefunded]}>
               <RotateCcw size={12} color={COLORS.danger} strokeWidth={2.4} />
               <Text
-                style={[styles.actionBtnPaymentText, styles.paymentPillTextRefunded]}
+                style={[styles.actionBtnPaymentText, isTablet && styles.tabletActionBtnText, styles.paymentPillTextRefunded]}
                 numberOfLines={1}
                 adjustsFontSizeToFit={true}
                 minimumFontScale={0.85}
@@ -238,6 +244,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
               }}
               style={[
                 styles.actionBtnPayment,
+                isTablet && styles.tabletActionBtn,
                 isPaid
                   ? styles.paymentPillCompleted
                   : styles.paymentPillPending,
@@ -256,6 +263,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
               <Text
                 style={[
                   styles.actionBtnPaymentText,
+                  isTablet && styles.tabletActionBtnText,
                   isPaid
                     ? styles.paymentPillTextCompleted
                     : styles.paymentPillTextPending,
@@ -271,10 +279,10 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
 
           {/* Right: Solid Amber [ Mark Done ] / Soft Mint [ Done Time ] / Muted Red [ CANCELLED ] */}
           {isCancelled ? (
-            <View style={styles.actionBtnCancelledBadge}>
+            <View style={[styles.actionBtnCancelledBadge, isTablet && styles.tabletActionBtn]}>
               <Ban size={12} color={COLORS.danger} strokeWidth={2.4} />
               <Text
-                style={styles.actionBtnCancelledText}
+                style={[styles.actionBtnCancelledText, isTablet && styles.tabletActionBtnText]}
                 numberOfLines={1}
                 adjustsFontSizeToFit={true}
                 minimumFontScale={0.85}
@@ -286,12 +294,12 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
             <TouchableOpacity
               activeOpacity={0.75}
               onPress={() => onMarkDone?.(order.id)}
-              style={styles.actionBtnDoneAmber}
+              style={[styles.actionBtnDoneAmber, isTablet && styles.tabletActionBtn]}
               hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
             >
               <Check size={13} color={COLORS.amber} strokeWidth={2.8} />
               <Text
-                style={styles.actionBtnDoneAmberText}
+                style={[styles.actionBtnDoneAmberText, isTablet && styles.tabletActionBtnText]}
                 numberOfLines={1}
                 adjustsFontSizeToFit={true}
                 minimumFontScale={0.85}
@@ -300,14 +308,14 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
               </Text>
             </TouchableOpacity>
           ) : (
-            <View style={styles.actionBtnCompletedBadge}>
+            <View style={[styles.actionBtnCompletedBadge, isTablet && styles.tabletActionBtn]}>
               <Check
                 size={12}
                 color={COLORS.forest}
                 strokeWidth={2.6}
               />
               <Text
-                style={styles.actionBtnCompletedText}
+                style={[styles.actionBtnCompletedText, isTablet && styles.tabletActionBtnText]}
                 numberOfLines={1}
                 adjustsFontSizeToFit={true}
                 minimumFontScale={0.85}
@@ -701,6 +709,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  tabletActionBarGroup: {
+    gap: 6,
+  },
+  tabletActionBtn: {
+    paddingHorizontal: 8,
+  },
+  tabletActionBtnText: {
+    fontSize: 12,
   },
   actionBtnEdit: {
     flex: 1,
