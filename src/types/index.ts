@@ -92,6 +92,12 @@ export interface SaveExpressDrinkSaleOptions {
   cashAmount?: number;
 }
 
+export interface OrderDiscountInput {
+  subtotal: number;
+  discount: number;
+  discountPercent?: number;
+}
+
 export type OrderInput = Omit<Order, 'id' | 'token' | 'timestamp' | 'status' | 'completedAt'> & {
   status?: OrderStatus;
 };

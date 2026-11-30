@@ -297,6 +297,23 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
   const [menuSearch, setMenuSearch] = useState('');
   const [menuManageCategory, setMenuManageCategory] = useState<string>('All');
 
+  // Dynamically derived categories from live menuItems, preserving base standard categories first
+  const dynamicCategories = useMemo(() => {
+    const base = [...STANDARD_CATEGORIES];
+    const custom: string[] = [];
+    menuItems.forEach((item) => {
+      const cat = (item.category || '').trim();
+      if (
+        cat &&
+        !base.some((b) => b.toLowerCase() === cat.toLowerCase()) &&
+        !custom.some((c) => c.toLowerCase() === cat.toLowerCase())
+      ) {
+        custom.push(cat);
+      }
+    });
+    return [...base, ...custom];
+  }, [menuItems]);
+
   // Unified Dish Modal State (For Both Add New Dish & Edit Dish)
   const [dishModalVisible, setDishModalVisible] = useState(false);
   const [editingDish, setEditingDish] = useState<MenuItem | null>(null);
@@ -617,8 +634,16 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
     setEditingDish(dish);
     setDishName(dish.name);
     setDishPrice(String(dish.price));
-    setDishCategory(STANDARD_CATEGORIES.includes(dish.category) ? dish.category : 'Sushi');
-    setDishCustomCategory(STANDARD_CATEGORIES.includes(dish.category) ? '' : dish.category);
+    const matchedCategory = dynamicCategories.find(
+      (c) => c.toLowerCase() === (dish.category || '').trim().toLowerCase()
+    );
+    if (matchedCategory) {
+      setDishCategory(matchedCategory);
+      setDishCustomCategory('');
+    } else {
+      setDishCategory('Custom');
+      setDishCustomCategory(dish.category || '');
+    }
     setDishIsVeg(dish.isVeg);
     setDishDescription(dish.description || '');
     setDishImageUrl(dish.imageUrl || '');
@@ -657,7 +682,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
       return;
     }
 
-    const finalCategory = dishCustomCategory.trim() || dishCategory.trim();
+    const finalCategory = (dishCustomCategory.trim() || (dishCategory !== 'Custom' ? dishCategory.trim() : '')).trim();
     if (!finalCategory) {
       setConfirmModal({
         visible: true,
@@ -665,21 +690,6 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
         badgeLabel: 'Missing Details',
         title: 'Required Field',
         message: 'Category is strictly mandatory. Please select or enter a category.',
-        primaryLabel: 'Got It',
-        cancelLabel: '',
-        onPrimaryPress: () => setConfirmModal(null),
-        onClose: () => setConfirmModal(null),
-      });
-      return;
-    }
-
-    if (!editingDish && !dishDescription.trim()) {
-      setConfirmModal({
-        visible: true,
-        variant: 'amber',
-        badgeLabel: 'Missing Details',
-        title: 'Required Field',
-        message: 'Description is strictly mandatory. Please provide a brief description.',
         primaryLabel: 'Got It',
         cancelLabel: '',
         onPrimaryPress: () => setConfirmModal(null),
@@ -697,7 +707,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
           price: numPrice,
           category: finalCategory,
           isVeg: dishIsVeg,
-          description: dishDescription.trim() || editingDish.description,
+          description: dishDescription.trim(),
           imageUrl: dishImageUrl.trim() || undefined,
           isAvailable: dishIsAvailable,
         };
@@ -965,6 +975,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
         setConfirmModal(null);
         const resetItems = await resetMenuToDefault();
         setMenuItems(resetItems);
+        setMenuManageCategory('All');
         onMenuChanged?.();
       },
       onClose: () => setConfirmModal(null),
@@ -1119,7 +1130,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
   const filteredMenuItems = useMemo(() => {
     let list = menuItems;
     if (menuManageCategory !== 'All') {
-      list = list.filter((m) => m.category === menuManageCategory);
+      list = list.filter((m) => m.category.trim().toLowerCase() === menuManageCategory.trim().toLowerCase());
     }
     if (menuSearch.trim()) {
       const q = menuSearch.toLowerCase().trim();
@@ -1798,8 +1809,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.manageCategoryPillsRow}
                 >
-                  {['All', ...STANDARD_CATEGORIES].map((cat) => {
-                    const isSelected = menuManageCategory === cat;
+                  {['All', ...dynamicCategories].map((cat) => {
+                    const isSelected = menuManageCategory.toLowerCase() === cat.toLowerCase();
                     return (
                       <TouchableOpacity
                         key={cat}
@@ -2765,8 +2776,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                 {/* Category Selector Chips + Custom Category */}
                 <Text style={styles.fieldLabel}>Category *</Text>
                 <View style={styles.categoryPillsGroup}>
-                  {STANDARD_CATEGORIES.map((cat) => {
-                    const isSelected = dishCategory === cat && !dishCustomCategory;
+                  {dynamicCategories.map((cat) => {
+                    const isSelected = dishCategory.toLowerCase() === cat.toLowerCase() && !dishCustomCategory;
                     return (
                       <TouchableOpacity
                         key={cat}
@@ -2782,20 +2793,39 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                       </TouchableOpacity>
                     );
                   })}
+                  <TouchableOpacity
+                    onPress={() => {
+                      setDishCategory('Custom');
+                    }}
+                    style={[
+                      styles.catChip,
+                      (dishCategory === 'Custom' || Boolean(dishCustomCategory.trim())) && styles.catChipSelected,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.catChipText,
+                        (dishCategory === 'Custom' || Boolean(dishCustomCategory.trim())) && styles.catChipTextSelected,
+                      ]}
+                    >
+                      + Custom
+                    </Text>
+                  </TouchableOpacity>
                 </View>
 
-                <TextInput
-                  style={[styles.textInputHeightMatched, { marginTop: 6 }]}
-                  placeholder="Or type custom category (e.g. Dim Sum)..."
-                  placeholderTextColor={COLORS.slate}
-                  value={dishCustomCategory}
-                  onChangeText={setDishCustomCategory}
-                />
+                {(dishCategory === 'Custom' || Boolean(dishCustomCategory.trim())) && (
+                  <TextInput
+                    style={[styles.textInputHeightMatched, { marginTop: 6 }]}
+                    placeholder="Type custom category (e.g. Dim Sum)..."
+                    placeholderTextColor={COLORS.slate}
+                    value={dishCustomCategory}
+                    onChangeText={setDishCustomCategory}
+                    autoFocus={dishCategory === 'Custom' && !dishCustomCategory}
+                  />
+                )}
 
                 {/* Description */}
-                <Text style={styles.fieldLabel}>
-                  Description {editingDish ? '(Optional)' : '*'}
-                </Text>
+                <Text style={styles.fieldLabel}>Description</Text>
                 <TextInput
                   style={[styles.textInput, styles.multilineInput]}
                   placeholder="Key ingredients, flavor profile, and cooking style..."
@@ -2806,8 +2836,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                   numberOfLines={2}
                 />
 
-                {/* Thumbnail Image URL (Optional) */}
-                <Text style={styles.fieldLabel}>Thumbnail Image URL (Optional)</Text>
+                {/* Thumbnail Image URL */}
+                <Text style={styles.fieldLabel}>Image URL</Text>
                 <TextInput
                   style={styles.textInputHeightMatched}
                   placeholder="https://images.unsplash.com/..."

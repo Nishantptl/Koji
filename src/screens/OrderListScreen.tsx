@@ -21,7 +21,7 @@ import {
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
-import { Order, CartItem, DailyMetrics, ItemStatus, PaymentMethod } from '../types';
+import { Order, CartItem, DailyMetrics, ItemStatus, PaymentMethod, OrderDiscountInput } from '../types';
 import { BrandHeader } from '../components/BrandHeader';
 import { OrderTicketCard } from '../components/OrderTicketCard';
 import { EditOrderModal } from '../components/EditOrderModal';
@@ -558,14 +558,16 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
     orderId: string,
     method: PaymentMethod,
     amount?: number,
-    splitDetails?: SplitPaymentInput
+    splitDetails?: SplitPaymentInput,
+    discountDetails?: OrderDiscountInput
   ) => {
     try {
       let finalOrders = await updateOrderPayment(
         orderId,
         method,
         amount,
-        splitDetails
+        splitDetails,
+        discountDetails
       );
       setPayingOrderId(null);
 

@@ -520,10 +520,13 @@ export function formatCustomerReceipt(order: Order, width = ROLL_WIDTH): string 
   lines.push(divider('-', width));
 
   // 4. Totals & Discount Breakdown (Right-aligned to column 48)
-  const subtotal = activeItems.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
-  );
+  const subtotal =
+    typeof (order as any).subtotal === 'number' && (order as any).subtotal > 0
+      ? (order as any).subtotal
+      : activeItems.reduce(
+          (sum, item) => sum + item.price * item.quantity,
+          0
+        );
   lines.push(padLeftRight('Subtotal', subtotal.toFixed(2), width));
 
   const anyOrder = order as any;

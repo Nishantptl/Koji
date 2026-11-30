@@ -24,7 +24,7 @@ import {
 } from 'lucide-react-native';
 import QRCode from 'react-native-qrcode-svg';
 import * as Haptics from 'expo-haptics';
-import { Order, PaymentMethod, UpiConfig } from '../types';
+import { Order, PaymentMethod, UpiConfig, OrderDiscountInput } from '../types';
 import { TokenBadge } from './TokenBadge';
 import { getUpiConfig } from '../services/storage';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
@@ -42,7 +42,8 @@ interface PaymentModalProps {
     orderId: string,
     method: PaymentMethod,
     amount?: number,
-    splitDetails?: SplitPaymentDetails
+    splitDetails?: SplitPaymentDetails,
+    discountDetails?: OrderDiscountInput
   ) => void;
   initialViewMode?: 'select' | 'upi_qr' | 'split';
 }
@@ -60,12 +61,42 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [cashInput, setCashInput] = useState<string>('');
   const [prevOrderId, setPrevOrderId] = useState<string | null>(order?.id || null);
 
+  const [discountMode, setDiscountMode] = useState<'%' | '₹'>(() => {
+    if (order && typeof order.discountPercent === 'number' && order.discountPercent > 0) {
+      return '%';
+    }
+    if (order && typeof order.discount === 'number' && order.discount > 0) {
+      return '₹';
+    }
+    return '%';
+  });
+
+  const [discountInput, setDiscountInput] = useState<string>(() => {
+    if (order && typeof order.discountPercent === 'number' && order.discountPercent > 0) {
+      return String(order.discountPercent);
+    }
+    if (order && typeof order.discount === 'number' && order.discount > 0) {
+      return String(order.discount);
+    }
+    return '';
+  });
+
   // Reset state when switching orders per React recommended pattern
   if (order?.id && order.id !== prevOrderId) {
     setPrevOrderId(order.id);
     setUpiInput('');
     setCashInput('');
     setActiveMode(null);
+    if (typeof order.discountPercent === 'number' && order.discountPercent > 0) {
+      setDiscountMode('%');
+      setDiscountInput(String(order.discountPercent));
+    } else if (typeof order.discount === 'number' && order.discount > 0) {
+      setDiscountMode('₹');
+      setDiscountInput(String(order.discount));
+    } else {
+      setDiscountMode('%');
+      setDiscountInput('');
+    }
   }
 
   const defaultMode = initialViewMode || 'select';
@@ -94,20 +125,49 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     setActiveMode(null);
     setUpiInput('');
     setCashInput('');
+    setDiscountInput('');
+    setDiscountMode('%');
     onClose();
   };
 
   if (!order || !visible) return null;
 
-  const grandTotal = typeof order.grandTotal === 'number' && order.grandTotal > 0
-    ? order.grandTotal
-    : (order.totalAmount || 0);
+  // 1. Calculate active (non-cancelled) items subtotal
+  const activeItems = (order.items || []).filter((item) => item.status !== 'cancelled' && !(item as any).isCancelled);
+  const calculatedSubtotal = activeItems.reduce(
+    (sum, item) => sum + (item.price || 0) * (item.quantity || 0),
+    0
+  );
+  const subtotal = calculatedSubtotal > 0
+    ? calculatedSubtotal
+    : (order.subtotal || order.totalAmount || 0);
+
+  // 2. Parse numeric discount value
+  const numericValue = parseInt(discountInput, 10) || 0;
+
+  // 3. Compute discountAmount based on mode (% vs ₹)
+  const discountAmount = discountMode === '%'
+    ? Math.round((subtotal * numericValue) / 100)
+    : Math.min(subtotal, numericValue);
+
+  // 4. Compute new grand total after discount
+  const newTotal = Math.max(0, subtotal - discountAmount);
+
+  // 5. Already paid so far
   const alreadyPaid = (typeof order.upiPaid === 'number' || typeof order.cashPaid === 'number')
     ? (Math.max(0, order.upiPaid || 0) + Math.max(0, order.cashPaid || 0))
-    : (typeof order.amountPaid === 'number' ? order.amountPaid : (order.isPaid ? grandTotal : 0));
-  const remainingDue = Math.max(0, grandTotal - alreadyPaid);
-  const amountToCollect = remainingDue > 0 ? remainingDue : (alreadyPaid >= grandTotal ? 0 : grandTotal);
-  const isPartial = alreadyPaid > 0 && remainingDue > 0;
+    : (typeof order.amountPaid === 'number' ? order.amountPaid : (order.isPaid ? (order.grandTotal || order.totalAmount || 0) : 0));
+
+  // 6. Net remaining balance due to collect
+  const newBalanceDue = Math.max(0, newTotal - alreadyPaid);
+  const amountToCollect = newBalanceDue;
+  const isPartial = alreadyPaid > 0 && newBalanceDue > 0;
+
+  const discountDetails: OrderDiscountInput = {
+    subtotal,
+    discount: discountAmount,
+    discountPercent: discountMode === '%' ? numericValue : undefined,
+  };
 
   // Immediate Cash payment
   const handleSelectCash = () => {
@@ -115,7 +175,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch { }
     setActiveMode(null);
-    onPaymentCompleted(order.id, 'Cash', amountToCollect);
+    onPaymentCompleted(order.id, 'Cash', amountToCollect, undefined, discountDetails);
     onClose();
   };
 
@@ -144,8 +204,43 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch { }
     setActiveMode(null);
-    onPaymentCompleted(order.id, 'UPI', amountToCollect);
+    onPaymentCompleted(order.id, 'UPI', amountToCollect, undefined, discountDetails);
     onClose();
+  };
+
+  // Discount Handlers
+  const handleDiscountChange = (text: string) => {
+    const clean = text.replace(/[^0-9]/g, '');
+    if (!clean) {
+      setDiscountInput('');
+      return;
+    }
+    const val = parseInt(clean, 10);
+    if (discountMode === '%') {
+      const capped = Math.min(100, Math.max(0, val));
+      setDiscountInput(String(capped));
+    } else {
+      const capped = Math.min(subtotal, Math.max(0, val));
+      setDiscountInput(String(capped));
+    }
+  };
+
+  const handleToggleDiscountMode = (mode: '%' | '₹') => {
+    if (mode === discountMode) return;
+    try {
+      Haptics.selectionAsync();
+    } catch { }
+    setDiscountMode(mode);
+    if (discountInput) {
+      const val = parseInt(discountInput, 10) || 0;
+      if (mode === '%') {
+        const capped = Math.min(100, val);
+        setDiscountInput(capped > 0 ? String(capped) : '');
+      } else {
+        const capped = Math.min(subtotal, val);
+        setDiscountInput(capped > 0 ? String(capped) : '');
+      }
+    }
   };
 
   // Smart Auto-Fill Handlers for Split Mode (Clamped to prevent negative auto-fill)
@@ -210,15 +305,22 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const isCashInputInvalid = isCashExceeded || (isTotalExceeded && cashNum > 0);
 
   const handleConfirmSplitPayment = () => {
-    if (isInvalid || splitTotalPaid <= 0) return;
+    if (isInvalid) return;
+    if (amountToCollect > 0 && splitTotalPaid <= 0) return;
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch { }
     setActiveMode(null);
-    onPaymentCompleted(order.id, 'Split', splitTotalPaid, {
-      upiPaid: upiNum,
-      cashPaid: cashNum,
-    });
+    onPaymentCompleted(
+      order.id,
+      'Split',
+      splitTotalPaid,
+      {
+        upiPaid: upiNum,
+        cashPaid: cashNum,
+      },
+      discountDetails
+    );
     onClose();
   };
 
@@ -227,7 +329,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const cleanToken = order.token.startsWith('#') ? order.token : `#${order.token}`;
 
   // Standard NPCI UPI URI
-  const upiUri = upiId
+  const upiUri = (upiId && amountToCollect > 0)
     ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(merchantName)}&am=${amountToCollect.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Token ${cleanToken}`)}`
     : '';
 
@@ -262,7 +364,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         <TokenBadge token={order.token} variant="apricot" size="md" />
                         <View>
                           <Text style={styles.headerTitle}>
-                            {isPartial ? 'Collect Balance Due' : 'Record Payment'}
+                            {amountToCollect === 0
+                              ? 'Settle Order'
+                              : isPartial
+                              ? 'Collect Balance Due'
+                              : 'Record Payment'}
                           </Text>
                           <Text style={styles.headerSubtitle}>
                             {order.customerName ? `Customer: ${order.customerName}` : 'Select collection method'}
@@ -280,75 +386,175 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       </TouchableOpacity>
                     </View>
 
-                    {/* Amount Due Callout */}
-                    <View style={styles.amountBox}>
-                      <Text style={styles.amountLabel}>
-                        {isPartial ? 'OUTSTANDING BALANCE DUE' : 'AMOUNT TO COLLECT'}
-                      </Text>
-                      <Text style={styles.amountValue}>₹{amountToCollect.toLocaleString('en-IN')}</Text>
-                      {isPartial && (
-                        <Text style={styles.breakdownText}>
-                          Total Ticket: ₹{grandTotal.toLocaleString('en-IN')}  •  Collected: ₹{alreadyPaid.toLocaleString('en-IN')}
+                    <ScrollView
+                      showsVerticalScrollIndicator={false}
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {/* Amount Due Callout */}
+                      <View style={styles.amountBox}>
+                        <Text style={styles.amountLabel}>
+                          {amountToCollect === 0
+                            ? 'NET BALANCE DUE (₹0)'
+                            : isPartial
+                            ? 'OUTSTANDING BALANCE DUE'
+                            : 'AMOUNT TO COLLECT'}
                         </Text>
+                        <Text style={styles.amountValue}>₹{amountToCollect.toLocaleString('en-IN')}</Text>
+                        {alreadyPaid > 0 && (
+                          <Text style={styles.breakdownText}>
+                            Total Bill: ₹{newTotal.toLocaleString('en-IN')}  •  Collected: ₹{alreadyPaid.toLocaleString('en-IN')}
+                          </Text>
+                        )}
+                      </View>
+
+                      {/* Compact Discount Row (NO Chips) */}
+                      <View style={styles.discountContainer}>
+                        <View style={styles.discountHeaderRow}>
+                          <Text style={styles.discountSectionLabel}>DISCOUNT</Text>
+                          {discountAmount > 0 && (
+                            <TouchableOpacity
+                              onPress={() => setDiscountInput('')}
+                              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            >
+                              <Text style={styles.discountClearText}>Clear</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+
+                        <View style={styles.discountInputRow}>
+                          {/* % / ₹ Mode Toggle */}
+                          <View style={styles.discountToggleGroup}>
+                            <TouchableOpacity
+                              activeOpacity={0.8}
+                              onPress={() => handleToggleDiscountMode('%')}
+                              style={[
+                                styles.discountToggleBtn,
+                                discountMode === '%' && styles.discountToggleBtnActive,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.discountToggleText,
+                                  discountMode === '%' && styles.discountToggleTextActive,
+                                ]}
+                              >
+                                %
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              activeOpacity={0.8}
+                              onPress={() => handleToggleDiscountMode('₹')}
+                              style={[
+                                styles.discountToggleBtn,
+                                discountMode === '₹' && styles.discountToggleBtnActive,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.discountToggleText,
+                                  discountMode === '₹' && styles.discountToggleTextActive,
+                                ]}
+                              >
+                                ₹
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+
+                          {/* Numeric Only Input */}
+                          <View style={styles.discountInputWrapper}>
+                            <Text style={styles.discountInputPrefix}>
+                              {discountMode === '₹' ? '₹' : '%'}
+                            </Text>
+                            <TextInput
+                              style={styles.discountTextInput}
+                              keyboardType="numeric"
+                              placeholder="0"
+                              placeholderTextColor={COLORS.slate}
+                              value={discountInput}
+                              onChangeText={handleDiscountChange}
+                              maxLength={discountMode === '%' ? 3 : 6}
+                            />
+                          </View>
+                        </View>
+
+                        {/* Summary Line */}
+                        <View style={styles.discountSummaryRow}>
+                          <Text style={styles.discountSummaryText}>
+                            Subtotal: ₹{subtotal.toLocaleString('en-IN')} • Discount: -₹{discountAmount.toLocaleString('en-IN')} • Net Due: ₹{newBalanceDue.toLocaleString('en-IN')}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* 3-Option Selection Prompts / Zero Due Confirmation */}
+                      {amountToCollect === 0 ? (
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={handleSelectCash}
+                          style={styles.zeroSettleBtn}
+                        >
+                          <CheckCircle2 size={20} color={COLORS.white} strokeWidth={2.4} />
+                          <Text style={styles.zeroSettleBtnText}>
+                            ✓ Confirm & Settle Order (₹0 Due)
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <View style={styles.optionsContainer}>
+                          {/* 1. Paid via UPI (Opens Dynamic QR Modal) */}
+                          <TouchableOpacity
+                            activeOpacity={0.82}
+                            onPress={handleSelectUpiOption}
+                            style={[styles.payOptionBtn, styles.upiOptionBtn]}
+                          >
+                            <View style={styles.iconCircleUpi}>
+                              <Smartphone size={22} color={COLORS.forest} strokeWidth={2.4} />
+                            </View>
+                            <View style={styles.payOptionContent}>
+                              <Text style={styles.payOptionTitle}>📱 UPI</Text>
+                              <Text style={styles.payOptionSubtitle}>
+                                Dynamic QR code with ₹{amountToCollect.toLocaleString('en-IN')} auto-filled
+                              </Text>
+                            </View>
+                            <QrIcon size={18} color={COLORS.forest} strokeWidth={2.2} />
+                          </TouchableOpacity>
+
+                          {/* 2. Paid via Cash */}
+                          <TouchableOpacity
+                            activeOpacity={0.82}
+                            onPress={handleSelectCash}
+                            style={[styles.payOptionBtn, styles.cashOptionBtn]}
+                          >
+                            <View style={styles.iconCircleCash}>
+                              <Banknote size={22} color={COLORS.amber} strokeWidth={2.4} />
+                            </View>
+                            <View style={styles.payOptionContent}>
+                              <Text style={styles.payOptionTitle}>💵 Cash</Text>
+                              <Text style={styles.payOptionSubtitle}>
+                                Received ₹{amountToCollect.toLocaleString('en-IN')} physical cash notes at counter
+                              </Text>
+                            </View>
+                            <CheckCircle2 size={18} color={COLORS.amber} strokeWidth={2.4} />
+                          </TouchableOpacity>
+
+                          {/* 3. Split Payment (UPI + Cash) */}
+                          <TouchableOpacity
+                            activeOpacity={0.82}
+                            onPress={handleSelectSplitOption}
+                            style={[styles.payOptionBtn, styles.splitOptionBtn]}
+                          >
+                            <View style={styles.iconCircleSplit}>
+                              <Scale size={22} color={COLORS.forest} strokeWidth={2.4} />
+                            </View>
+                            <View style={styles.payOptionContent}>
+                              <Text style={styles.payOptionTitle}>⚖️ Split (UPI + Cash)</Text>
+                              <Text style={styles.payOptionSubtitle}>
+                                Customize partial amounts (e.g. ₹500 UPI + ₹500 Cash)
+                              </Text>
+                            </View>
+                            <CheckCircle2 size={18} color={COLORS.forest} strokeWidth={2.4} />
+                          </TouchableOpacity>
+                        </View>
                       )}
-                    </View>
-
-                    {/* 3-Option Selection Prompts */}
-                    <View style={styles.optionsContainer}>
-                      {/* 1. Paid via UPI (Opens Dynamic QR Modal) */}
-                      <TouchableOpacity
-                        activeOpacity={0.82}
-                        onPress={handleSelectUpiOption}
-                        style={[styles.payOptionBtn, styles.upiOptionBtn]}
-                      >
-                        <View style={styles.iconCircleUpi}>
-                          <Smartphone size={22} color={COLORS.forest} strokeWidth={2.4} />
-                        </View>
-                        <View style={styles.payOptionContent}>
-                          <Text style={styles.payOptionTitle}>📱 UPI</Text>
-                          <Text style={styles.payOptionSubtitle}>
-                            Dynamic QR code with ₹{amountToCollect.toLocaleString('en-IN')} auto-filled
-                          </Text>
-                        </View>
-                        <QrIcon size={18} color={COLORS.forest} strokeWidth={2.2} />
-                      </TouchableOpacity>
-
-                      {/* 2. Paid via Cash */}
-                      <TouchableOpacity
-                        activeOpacity={0.82}
-                        onPress={handleSelectCash}
-                        style={[styles.payOptionBtn, styles.cashOptionBtn]}
-                      >
-                        <View style={styles.iconCircleCash}>
-                          <Banknote size={22} color={COLORS.amber} strokeWidth={2.4} />
-                        </View>
-                        <View style={styles.payOptionContent}>
-                          <Text style={styles.payOptionTitle}>💵 Cash</Text>
-                          <Text style={styles.payOptionSubtitle}>
-                            Received ₹{amountToCollect.toLocaleString('en-IN')} physical cash notes at counter
-                          </Text>
-                        </View>
-                        <CheckCircle2 size={18} color={COLORS.amber} strokeWidth={2.4} />
-                      </TouchableOpacity>
-
-                      {/* 3. Split Payment (UPI + Cash) */}
-                      <TouchableOpacity
-                        activeOpacity={0.82}
-                        onPress={handleSelectSplitOption}
-                        style={[styles.payOptionBtn, styles.splitOptionBtn]}
-                      >
-                        <View style={styles.iconCircleSplit}>
-                          <Scale size={22} color={COLORS.forest} strokeWidth={2.4} />
-                        </View>
-                        <View style={styles.payOptionContent}>
-                          <Text style={styles.payOptionTitle}>⚖️ Split (UPI + Cash)</Text>
-                          <Text style={styles.payOptionSubtitle}>
-                            Customize partial amounts (e.g. ₹500 UPI + ₹500 Cash)
-                          </Text>
-                        </View>
-                        <CheckCircle2 size={18} color={COLORS.forest} strokeWidth={2.4} />
-                      </TouchableOpacity>
-                    </View>
+                    </ScrollView>
                   </View>
                 )}
 
@@ -396,8 +602,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         </Text>
                       </View>
 
-                      {/* Scannable QR Code or Warning if UPI ID not configured */}
-                      {upiId ? (
+                      {/* Scannable QR Code or Warning if UPI ID not configured or Settled with Zero Due */}
+                      {amountToCollect === 0 ? (
+                        <View style={styles.zeroQrBox}>
+                          <CheckCircle2 size={42} color={COLORS.forest} strokeWidth={2.4} />
+                          <Text style={styles.zeroQrTitle}>Fully Discounted / Settled</Text>
+                          <Text style={styles.zeroQrSubtitle}>
+                            Net balance due is ₹0. No QR scan is required.
+                          </Text>
+                        </View>
+                      ) : upiId ? (
                         <View style={styles.qrContainerWrapper}>
                           <View style={styles.qrContainer}>
                             <QRCode
@@ -432,7 +646,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       >
                         <CheckCircle2 size={18} color={COLORS.white} strokeWidth={2.2} />
                         <Text style={styles.confirmUpiBtnText}>
-                          {upiId ? '✓ Confirm UPI Received' : '✓ Confirm UPI Received Manually'}
+                          {amountToCollect === 0
+                            ? '✓ Settle Order (₹0 Due)'
+                            : upiId
+                            ? '✓ Confirm UPI Received'
+                            : '✓ Confirm UPI Received Manually'}
                         </Text>
                       </TouchableOpacity>
                     </ScrollView>
@@ -482,7 +700,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       <View style={styles.splitSummaryRow}>
                         <View style={styles.splitSummaryItem}>
                           <Text style={styles.splitSummaryLabel}>GRAND TOTAL</Text>
-                          <Text style={styles.splitSummaryValue}>₹{grandTotal.toLocaleString('en-IN')}</Text>
+                          <Text style={styles.splitSummaryValue}>₹{newTotal.toLocaleString('en-IN')}</Text>
                         </View>
                         {alreadyPaid > 0 && (
                           <>
@@ -802,6 +1020,142 @@ const styles = StyleSheet.create({
     color: COLORS.slate,
     ...FONTS.medium,
     marginTop: 2,
+  },
+  discountContainer: {
+    backgroundColor: COLORS.white,
+    borderRadius: 14,
+    borderWidth: 1.2,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm,
+  },
+  discountHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  discountSectionLabel: {
+    fontSize: 11,
+    color: COLORS.forest,
+    letterSpacing: 0.8,
+    ...FONTS.heavy,
+  },
+  discountClearText: {
+    fontSize: 11,
+    color: COLORS.danger,
+    ...FONTS.bold,
+  },
+  discountInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  discountToggleGroup: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: 3,
+    height: 42,
+  },
+  discountToggleBtn: {
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 7,
+  },
+  discountToggleBtnActive: {
+    backgroundColor: COLORS.forest,
+  },
+  discountToggleText: {
+    fontSize: 13,
+    color: COLORS.slate,
+    ...FONTS.bold,
+  },
+  discountToggleTextActive: {
+    color: COLORS.white,
+    ...FONTS.heavy,
+  },
+  discountInputWrapper: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    paddingHorizontal: 12,
+    height: 42,
+  },
+  discountInputPrefix: {
+    fontSize: 14,
+    color: COLORS.forest,
+    ...FONTS.heavy,
+    marginRight: 6,
+  },
+  discountTextInput: {
+    flex: 1,
+    fontSize: 15,
+    color: COLORS.forest,
+    ...FONTS.bold,
+    paddingVertical: 0,
+  },
+  discountSummaryRow: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderLight,
+  },
+  discountSummaryText: {
+    fontSize: 11,
+    color: COLORS.slate,
+    ...FONTS.medium,
+  },
+  zeroQrBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1.5,
+    borderColor: '#86EFAC',
+    borderRadius: 16,
+    padding: SPACING.xl,
+    marginVertical: SPACING.md,
+    gap: 8,
+  },
+  zeroQrTitle: {
+    fontSize: 16,
+    color: COLORS.forest,
+    ...FONTS.bold,
+    marginTop: 4,
+  },
+  zeroQrSubtitle: {
+    fontSize: 12,
+    color: COLORS.slate,
+    textAlign: 'center',
+    lineHeight: 18,
+    ...FONTS.regular,
+  },
+  zeroSettleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.forest,
+    borderRadius: 14,
+    paddingVertical: 14,
+    marginVertical: 8,
+    shadowColor: COLORS.forest,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  zeroSettleBtnText: {
+    fontSize: 14,
+    color: COLORS.white,
+    ...FONTS.bold,
   },
   optionsContainer: {
     gap: 10,

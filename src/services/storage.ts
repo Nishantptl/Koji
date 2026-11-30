@@ -28,6 +28,7 @@ import {
   AllWaitEstimates,
   ExpressDrinkCounts,
   SaveExpressDrinkSaleOptions,
+  OrderDiscountInput,
 } from '../types';
 import defaultMenuSeed from '../data/menu.json';
 
@@ -450,7 +451,26 @@ export const addMenuItem = async (
     isAvailable: dish.isAvailable ?? true,
   };
 
-  const updated = [newItem, ...items];
+  const targetCategory = (newItem.category || '').trim().toLowerCase();
+  let lastIndex = -1;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if ((items[i].category || '').trim().toLowerCase() === targetCategory) {
+      lastIndex = i;
+      break;
+    }
+  }
+
+  let updated: MenuItem[];
+  if (lastIndex !== -1) {
+    updated = [
+      ...items.slice(0, lastIndex + 1),
+      newItem,
+      ...items.slice(lastIndex + 1),
+    ];
+  } else {
+    updated = [...items, newItem];
+  }
+
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(updated));
 
   try {
@@ -1117,15 +1137,32 @@ export const updateOrderPayment = async (
   orderId: string,
   paymentMethod: PaymentMethod,
   payAmount?: number,
-  splitDetails?: SplitPaymentInput
+  splitDetails?: SplitPaymentInput,
+  discountDetails?: OrderDiscountInput
 ): Promise<Order[]> => {
   const existingOrders = await getOrders();
   const nowIso = new Date().toISOString();
   const updatedOrders = existingOrders.map((order) => {
     if (order.id === orderId) {
-      const grandTotal = typeof order.grandTotal === 'number' && order.grandTotal > 0
-        ? order.grandTotal
-        : (order.totalAmount || 0);
+      // 1. Calculate active (non-cancelled) items subtotal
+      const activeItems = (order.items || []).filter((item) => item.status !== 'cancelled' && !(item as any).isCancelled);
+      const calculatedSubtotal = activeItems.reduce(
+        (sum, item) => sum + (item.price || 0) * (item.quantity || 0),
+        0
+      );
+      const subtotal = discountDetails?.subtotal !== undefined
+        ? discountDetails.subtotal
+        : (calculatedSubtotal > 0 ? calculatedSubtotal : (order.subtotal || order.totalAmount || 0));
+
+      const hasDiscountUpdate = discountDetails !== undefined;
+      const discount = hasDiscountUpdate
+        ? discountDetails.discount
+        : (typeof order.discount === 'number' ? order.discount : 0);
+      const discountPercent = hasDiscountUpdate
+        ? discountDetails.discountPercent
+        : order.discountPercent;
+
+      const grandTotal = Math.max(0, subtotal - discount);
 
       const prevUpi = getOrderUpiPaid(order);
       const prevCash = getOrderCashPaid(order);
@@ -1143,7 +1180,7 @@ export const updateOrderPayment = async (
         newCash = prevCash + enteredCash;
       } else {
         const amountPaying =
-          typeof payAmount === 'number' && payAmount > 0
+          typeof payAmount === 'number' && payAmount >= 0
             ? Math.min(payAmount, currentDue > 0 ? currentDue : grandTotal)
             : currentDue > 0
               ? currentDue
@@ -1215,6 +1252,9 @@ export const updateOrderPayment = async (
 
       return {
         ...order,
+        subtotal,
+        discount,
+        discountPercent,
         grandTotal,
         totalAmount: grandTotal,
         upiPaid: newUpi,
