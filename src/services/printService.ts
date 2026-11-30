@@ -14,6 +14,20 @@ export const ROLL_WIDTH = 48; // Standard 80mm thermal printer monospace width (
  */
 export const ESCPOS_AUTO_CUT = '\n\n\n\x1D\x56\x42\x00';
 
+/**
+ * Standard ESC/POS Hardware Formatting Commands:
+ * ESC E 1 / ESC E 0 (\x1B\x45\x01 / \x1B\x45\x00) : Bold font ON / OFF
+ * GS ! 0x01 / GS ! 0x00 (\x1D\x21\x01 / \x1D\x21\x00) : Double height (2x tall x 1x wide) ON / OFF
+ * GS ! 0x11 / GS ! 0x00 (\x1D\x21\x11 / \x1D\x21\x00) : Double width + Double height (Double-size font) ON / OFF
+ */
+export const ESCPOS_BOLD_ON = '\x1B\x45\x01';
+export const ESCPOS_BOLD_OFF = '\x1B\x45\x00';
+export const ESCPOS_DOUBLE_HEIGHT_ON = '\x1D\x21\x01';
+export const ESCPOS_DOUBLE_SIZE_ON = '\x1D\x21\x11';
+export const ESCPOS_DOUBLE_SIZE_OFF = '\x1D\x21\x00';
+export const ESCPOS_ALIGN_LEFT = '\x1B\x61\x00';
+export const ESCPOS_ALIGN_CENTER = '\x1B\x61\x01';
+
 export async function getPaperWidthPreference(): Promise<number> {
   try {
     const val = await AsyncStorage.getItem(PAPER_WIDTH_STORAGE_KEY);
@@ -184,48 +198,46 @@ export function formatSingleKotSlip(
   const isAddon = Boolean(options?.isAddon);
   const timeStr = formatTime(order.timestamp);
   const addonTime = options?.addonTimeStr || formatTime(new Date().toISOString());
-  const token = order.token.startsWith('#') ? order.token : `#${order.token}`;
 
   // 1. Center Brand Header
   lines.push(padCenter('K O J I', width));
   lines.push(padCenter('Asian Crafted Fusion', width));
   lines.push(divider('=', width));
 
-  // 2. Station title banner
+  // 2. Station title banner (ESC/POS Bold)
   const bannerTitle = isAddon
     ? `*** ${kot.stationTitle.replace(' KOT', '')} (ADD-ON) ***`
     : `*** ${kot.stationTitle} ***`;
-  lines.push(padCenter(bannerTitle, width));
+  lines.push(`${ESCPOS_BOLD_ON}${padCenter(bannerTitle, width)}${ESCPOS_BOLD_OFF}`);
   lines.push(divider('=', width));
 
-  // 3. Token & Time Row
-  if (isAddon) {
-    lines.push(padLeftRight(`Ref Token: ${token}`, `Add-on: ${addonTime}`, width));
-  } else {
-    lines.push(padLeftRight(`Token: ${token}`, `Time: ${timeStr}`, width));
-  }
+  // 3. Centered 2x Tall x 2x Wide Token & Order Type Line (ESC/POS Center Align + Double Size + Bold)
+  const rawToken = (order as any).tokenNumber || order.token || '01';
+  const tokenNumber = String(rawToken).replace(/^#+/, '');
   const orderTypeDisplay =
     order.orderType === 'Take Away' || order.orderType === 'Parcel'
       ? 'Parcel'
       : order.orderType === 'Car'
       ? 'Car'
       : 'Dine-in';
-  lines.push(padLeftRight(`Order Type: ${orderTypeDisplay}`, '', width).trimEnd());
+  const tokenLine = isAddon
+    ? `Token : #${tokenNumber}  ${orderTypeDisplay} (ADD-ON)`
+    : `Token : #${tokenNumber}  ${orderTypeDisplay}`;
+  lines.push(`${ESCPOS_ALIGN_CENTER}${ESCPOS_DOUBLE_SIZE_ON}${ESCPOS_BOLD_ON}${tokenLine}${ESCPOS_BOLD_OFF}${ESCPOS_DOUBLE_SIZE_OFF}${ESCPOS_ALIGN_LEFT}`);
 
-  // 4. Customer Details Row (if present)
-  if (order.customerName || order.customerPhone) {
-    const custParts: string[] = [];
-    if (order.customerName) custParts.push(order.customerName);
-    if (order.customerPhone) custParts.push(`(${order.customerPhone})`);
-    const fullCustStr = `Customer: ${custParts.join(' ')}`;
-    if (fullCustStr.length <= width) {
-      lines.push(fullCustStr);
-    } else {
-      lines.push(`Customer: ${order.customerName || ''}`.slice(0, width));
-      if (order.customerPhone) {
-        lines.push(`  (${order.customerPhone})`.slice(0, width));
-      }
-    }
+  // 4. Single-Row Customer Name (Left) & Time (Right)
+  const customerPart =
+    order.customerName && order.customerName.trim()
+      ? `Customer : ${order.customerName.trim()}`
+      : '';
+  const timePart = isAddon
+    ? `Time : ${timeStr} (Add-on: ${addonTime})`
+    : `Time : ${timeStr}`;
+
+  if (customerPart) {
+    lines.push(padLeftRight(customerPart, timePart, width));
+  } else {
+    lines.push(timePart);
   }
 
   lines.push(divider('-', width));
@@ -760,28 +772,32 @@ export function formatCancelledItemKot(
 ): string {
   const lines: string[] = [];
   const timeStr = formatTime(new Date().toISOString());
-  const token = order.token.startsWith('#') ? order.token : `#${order.token}`;
-
-  lines.push(padCenter('K O J I', width));
-  lines.push(padCenter('Asian Crafted Fusion', width));
-  lines.push(divider('=', width));
-  lines.push(padCenter('*** CANCELLED ITEM ***', width));
-  lines.push(divider('=', width));
-
-  lines.push(padLeftRight(`Token: ${token}`, `Time: ${timeStr}`, width));
+  const rawToken = (order as any).tokenNumber || order.token || '01';
+  const tokenNumber = String(rawToken).replace(/^#+/, '');
   const orderTypeDisplay =
     order.orderType === 'Take Away' || order.orderType === 'Parcel'
       ? 'Parcel'
       : order.orderType === 'Car'
       ? 'Car'
       : 'Dine-in';
-  lines.push(padLeftRight(`Order Type: ${orderTypeDisplay}`, '', width).trimEnd());
 
-  if (order.customerName || order.customerPhone) {
-    const custParts: string[] = [];
-    if (order.customerName) custParts.push(order.customerName);
-    if (order.customerPhone) custParts.push(`(${order.customerPhone})`);
-    lines.push(`Customer: ${custParts.join(' ')}`.slice(0, width));
+  lines.push(padCenter('K O J I', width));
+  lines.push(padCenter('Asian Crafted Fusion', width));
+  lines.push(divider('=', width));
+  lines.push(`${ESCPOS_BOLD_ON}${padCenter('*** CANCELLED ITEM ***', width)}${ESCPOS_BOLD_OFF}`);
+  lines.push(divider('=', width));
+
+  lines.push(`${ESCPOS_ALIGN_CENTER}${ESCPOS_DOUBLE_SIZE_ON}${ESCPOS_BOLD_ON}Token : #${tokenNumber}  ${orderTypeDisplay}${ESCPOS_BOLD_OFF}${ESCPOS_DOUBLE_SIZE_OFF}${ESCPOS_ALIGN_LEFT}`);
+  const customerPart =
+    order.customerName && order.customerName.trim()
+      ? `Customer : ${order.customerName.trim()}`
+      : '';
+  const timePart = `Time : ${timeStr}`;
+
+  if (customerPart) {
+    lines.push(padLeftRight(customerPart, timePart, width));
+  } else {
+    lines.push(timePart);
   }
 
   lines.push(divider('-', width));
@@ -828,28 +844,32 @@ export function formatCancelledOrderKot(
 ): string {
   const lines: string[] = [];
   const timeStr = formatTime(new Date().toISOString());
-  const token = order.token.startsWith('#') ? order.token : `#${order.token}`;
-
-  lines.push(padCenter('K O J I', width));
-  lines.push(padCenter('Asian Crafted Fusion', width));
-  lines.push(divider('=', width));
-  lines.push(padCenter('*** FULL ORDER CANCELLED ***', width));
-  lines.push(divider('=', width));
-
-  lines.push(padLeftRight(`Token: ${token}`, `Time: ${timeStr}`, width));
+  const rawToken = (order as any).tokenNumber || order.token || '01';
+  const tokenNumber = String(rawToken).replace(/^#+/, '');
   const orderTypeDisplay =
     order.orderType === 'Take Away' || order.orderType === 'Parcel'
       ? 'Parcel'
       : order.orderType === 'Car'
       ? 'Car'
       : 'Dine-in';
-  lines.push(padLeftRight(`Order Type: ${orderTypeDisplay}`, '', width).trimEnd());
 
-  if (order.customerName || order.customerPhone) {
-    const custParts: string[] = [];
-    if (order.customerName) custParts.push(order.customerName);
-    if (order.customerPhone) custParts.push(`(${order.customerPhone})`);
-    lines.push(`Customer: ${custParts.join(' ')}`.slice(0, width));
+  lines.push(padCenter('K O J I', width));
+  lines.push(padCenter('Asian Crafted Fusion', width));
+  lines.push(divider('=', width));
+  lines.push(`${ESCPOS_BOLD_ON}${padCenter('*** FULL ORDER CANCELLED ***', width)}${ESCPOS_BOLD_OFF}`);
+  lines.push(divider('=', width));
+
+  lines.push(`${ESCPOS_ALIGN_CENTER}${ESCPOS_DOUBLE_SIZE_ON}${ESCPOS_BOLD_ON}Token : #${tokenNumber}  ${orderTypeDisplay}${ESCPOS_BOLD_OFF}${ESCPOS_DOUBLE_SIZE_OFF}${ESCPOS_ALIGN_LEFT}`);
+  const customerPart =
+    order.customerName && order.customerName.trim()
+      ? `Customer : ${order.customerName.trim()}`
+      : '';
+  const timePart = `Time : ${timeStr}`;
+
+  if (customerPart) {
+    lines.push(padLeftRight(customerPart, timePart, width));
+  } else {
+    lines.push(timePart);
   }
 
   lines.push(divider('-', width));

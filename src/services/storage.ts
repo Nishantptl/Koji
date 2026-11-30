@@ -24,6 +24,10 @@ import {
   SushiWaitOptions,
   KitchenWaitEstimate,
   KitchenWaitOptions,
+  StationWaitEstimate,
+  AllWaitEstimates,
+  ExpressDrinkCounts,
+  SaveExpressDrinkSaleOptions,
 } from '../types';
 import defaultMenuSeed from '../data/menu.json';
 
@@ -230,7 +234,7 @@ export const formatDateTimeDDMMYYYY = (isoString: string | Date): string => {
 // ==========================================
 
 export const calculateTodayToken = (orders: Order[]): string => {
-  const todayOrders = orders.filter((o) => isOrderFromToday(o.timestamp));
+  const todayOrders = orders.filter((o) => isOrderFromToday(o.timestamp) && !o.isExpressDrink);
   let maxNum = 0;
   for (const o of todayOrders) {
     const match = o.token?.match(/\d+/);
@@ -656,24 +660,63 @@ export const saveOrder = async (orderData: OrderInput): Promise<Order> => {
     ? orderData.totalAmount
     : Math.max(0, subtotal - discount);
 
-  const isPaid = orderData.paymentStatus === 'Completed' || orderData.isPaid === true;
-  const amountPaid = isPaid ? totalAmount : (orderData.amountPaid ?? orderData.paidAmount ?? 0);
+  const isPaid =
+    orderData.paymentStatus === 'Completed' ||
+    orderData.paymentStatus === 'Paid' ||
+    orderData.isPaid === true;
+  const isSplit = orderData.paymentMethod === 'Split';
+  let upiPaid = typeof orderData.upiPaid === 'number' ? orderData.upiPaid : 0;
+  let cashPaid = typeof orderData.cashPaid === 'number' ? orderData.cashPaid : 0;
+
+  if (isPaid) {
+    if (orderData.paymentMethod === 'UPI') {
+      upiPaid = totalAmount;
+      cashPaid = 0;
+    } else if (orderData.paymentMethod === 'Cash') {
+      cashPaid = totalAmount;
+      upiPaid = 0;
+    } else if (isSplit) {
+      upiPaid = Math.max(0, orderData.upiPaid || 0);
+      cashPaid = Math.max(0, orderData.cashPaid || 0);
+    }
+  }
+
+  const amountPaid = isPaid
+    ? totalAmount
+    : (upiPaid + cashPaid > 0 ? upiPaid + cashPaid : (orderData.amountPaid ?? orderData.paidAmount ?? 0));
   const balanceDue = Math.max(0, totalAmount - amountPaid);
   const paymentStatus: PaymentStatus =
     balanceDue <= 0 && isPaid
-      ? 'Completed'
+      ? (orderData.paymentStatus === 'Paid' ? 'Paid' : 'Completed')
       : amountPaid > 0
         ? 'Partial'
-        : 'Pending';
+        : 'Unpaid';
 
   const payments: PaymentRecord[] = [];
   if (isPaid && orderData.paymentMethod) {
-    const method = orderData.paymentMethod === 'Cash' ? 'Cash' : 'UPI';
-    payments.push({
-      method,
-      amount: totalAmount,
-      paidAt: new Date().toISOString(),
-    });
+    if (orderData.paymentMethod === 'Split') {
+      if (upiPaid > 0) {
+        payments.push({
+          method: 'UPI',
+          amount: upiPaid,
+          paidAt: new Date().toISOString(),
+        });
+      }
+      if (cashPaid > 0) {
+        payments.push({
+          method: 'Cash',
+          amount: cashPaid,
+          paidAt: new Date().toISOString(),
+        });
+      }
+    } else {
+      const method = orderData.paymentMethod === 'Cash' ? 'Cash' : 'UPI';
+      payments.push({
+        method,
+        amount: totalAmount,
+        paidAt: new Date().toISOString(),
+      });
+    }
   }
 
   const rawOrderType = orderData.orderType;
@@ -690,11 +733,14 @@ export const saveOrder = async (orderData: OrderInput): Promise<Order> => {
     subtotal,
     discount,
     items: itemsWithStatus,
+    grandTotal: totalAmount,
     totalAmount,
     amountPaid,
     paidAmount: amountPaid,
     balanceDue,
-    isPaid: paymentStatus === 'Completed' && balanceDue === 0,
+    isPaid: (paymentStatus === 'Paid' || paymentStatus === 'Completed') && balanceDue === 0,
+    upiPaid,
+    cashPaid,
     id: `koji_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     token,
     timestamp: new Date().toISOString(),
@@ -714,6 +760,156 @@ export const saveOrder = async (orderData: OrderInput): Promise<Order> => {
   }
 
   return newOrder;
+};
+
+/**
+ * Saves a fast grab-and-go express drink sale (Water Bottle and/or Diet Coke).
+ * Completed immediately with 100% accurate shift revenue and dish tally accounting,
+ * without consuming a sequential kitchen token or printing a KOT.
+ */
+export const saveExpressDrinkSale = async (
+  options: SaveExpressDrinkSaleOptions
+): Promise<Order> => {
+  const {
+    waterQty = 0,
+    dietCokeQty = 0,
+    waterPrice = 20,
+    dietCokePrice = 40,
+    paymentMethod,
+    upiAmount,
+    cashAmount,
+  } = options;
+
+  if (waterQty <= 0 && dietCokeQty <= 0) {
+    throw new Error('Please select at least one drink to complete sale.');
+  }
+
+  await checkAndHandleDailyRollover();
+  const existingOrders = await getOrders();
+
+  const items: CartItem[] = [];
+  if (waterQty > 0) {
+    items.push({
+      id: 'mocktail-3',
+      name: 'Water Bottle',
+      price: waterPrice,
+      quantity: waterQty,
+      category: 'Mocktail',
+      isVeg: true,
+      status: 'completed',
+      servedQuantity: waterQty,
+      isPrinted: true,
+    });
+  }
+  if (dietCokeQty > 0) {
+    items.push({
+      id: 'mocktail-2',
+      name: 'Diet Coke',
+      price: dietCokePrice,
+      quantity: dietCokeQty,
+      category: 'Mocktail',
+      isVeg: true,
+      status: 'completed',
+      servedQuantity: dietCokeQty,
+      isPrinted: true,
+    });
+  }
+
+  const totalAmount = waterQty * waterPrice + dietCokeQty * dietCokePrice;
+
+  let upiPaid = 0;
+  let cashPaid = 0;
+  if (paymentMethod === 'Cash') {
+    cashPaid = totalAmount;
+  } else if (paymentMethod === 'UPI') {
+    upiPaid = totalAmount;
+  } else if (paymentMethod === 'Split') {
+    upiPaid = Math.max(0, upiAmount || 0);
+    cashPaid = Math.max(0, cashAmount || 0);
+  }
+
+  const payments: PaymentRecord[] = [];
+  const nowIso = new Date().toISOString();
+  if (upiPaid > 0) {
+    payments.push({
+      method: 'UPI',
+      amount: upiPaid,
+      paidAt: nowIso,
+    });
+  }
+  if (cashPaid > 0) {
+    payments.push({
+      method: 'Cash',
+      amount: cashPaid,
+      paidAt: nowIso,
+    });
+  }
+
+  const newOrder: Order = {
+    id: `koji_drink_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    token: 'QD',
+    timestamp: nowIso,
+    completedAt: nowIso,
+    status: 'completed',
+    customerName: 'Quick Drink',
+    orderType: 'Take Away',
+    items,
+    subtotal: totalAmount,
+    totalAmount,
+    grandTotal: totalAmount,
+    amountPaid: totalAmount,
+    paidAmount: totalAmount,
+    balanceDue: 0,
+    isPaid: true,
+    paymentMethod,
+    paymentStatus: 'Paid',
+    upiPaid,
+    cashPaid,
+    payments: payments.length > 0 ? payments : undefined,
+    isExpressDrink: true,
+  };
+
+  const updatedOrders = [newOrder, ...existingOrders];
+  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+
+  try {
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  } catch {
+    // Ignore
+  }
+
+  return newOrder;
+};
+
+/**
+ * Calculates how many Water Bottles and Diet Cokes have been sold across today's shift.
+ */
+export const getTodayShiftDrinkCounts = async (): Promise<ExpressDrinkCounts> => {
+  const orders = await getOrders();
+  const todayOrders = orders.filter((o) => isOrderFromToday(o.timestamp));
+  let waterCount = 0;
+  let dietCokeCount = 0;
+
+  for (const order of todayOrders) {
+    if ((order as any).status === 'cancelled' || order.status === 'Cancelled') continue;
+    if (!Array.isArray(order.items)) continue;
+    for (const item of order.items) {
+      if (item.status === 'cancelled') continue;
+      const name = item.name ? item.name.toLowerCase() : '';
+      const qty = typeof item.quantity === 'number' ? item.quantity : 1;
+      if (name.includes('water')) {
+        waterCount += qty;
+      } else if (name.includes('coke') || name.includes('diet')) {
+        dietCokeCount += qty;
+      }
+    }
+  }
+
+  return {
+    waterCount,
+    dietCokeCount,
+    totalDrinkCount: waterCount + dietCokeCount,
+  };
 };
 
 export const updateOrderStatus = async (
@@ -2724,6 +2920,104 @@ export const isSushiItem = (
   return false;
 };
 
+export const isVegItem = (
+  item: { isVeg?: boolean; id?: string; name?: string },
+  menuItems?: MenuItem[]
+): boolean => {
+  if (typeof item.isVeg === 'boolean') {
+    return item.isVeg;
+  }
+  if (menuItems && menuItems.length > 0) {
+    const found = menuItems.find(
+      (m) =>
+        (item.id && m.id === item.id) ||
+        (item.name && m.name.trim().toLowerCase() === item.name.trim().toLowerCase())
+    );
+    if (found && typeof found.isVeg === 'boolean') {
+      return found.isVeg;
+    }
+  }
+  return true;
+};
+
+export const isVegSushiItem = (
+  item: { category?: string; id?: string; name?: string; isVeg?: boolean },
+  menuItems?: MenuItem[]
+): boolean => {
+  return isSushiItem(item, menuItems) && isVegItem(item, menuItems);
+};
+
+export const isNonVegSushiItem = (
+  item: { category?: string; id?: string; name?: string; isVeg?: boolean },
+  menuItems?: MenuItem[]
+): boolean => {
+  return isSushiItem(item, menuItems) && !isVegItem(item, menuItems);
+};
+
+export const calculateStationWaitEstimate = (count: number): StationWaitEstimate => {
+  const rawMinutes = count * 3.5;
+  const windowData = formatWaitWindow(rawMinutes);
+  return {
+    pendingCount: count,
+    rawMinutes,
+    totalMinutes: rawMinutes,
+    minMinutes: windowData.min,
+    maxMinutes: windowData.max,
+    formattedRange: windowData.formattedRange,
+    compactRange: windowData.compactRange,
+    urgencyLevel: windowData.urgencyLevel,
+  };
+};
+
+export const calculateAllWaitEstimates = async (options?: {
+  ordersOverride?: Order[];
+  menuItemsOverride?: MenuItem[];
+}): Promise<AllWaitEstimates> => {
+  const orders = options?.ordersOverride || (await getOrders());
+  const menuItems = options?.menuItemsOverride || (await getMenuItems());
+
+  const activeOrders = orders.filter((o) => {
+    if ((o as any).status === 'cancelled' || o.status === 'Cancelled' || o.status === 'completed') {
+      return false;
+    }
+    return true;
+  });
+
+  let pendingVegSushi = 0;
+  let pendingNonVegSushi = 0;
+  let pendingKitchen = 0;
+
+  for (const order of activeOrders) {
+    if (!Array.isArray(order.items)) continue;
+    for (const item of order.items) {
+      if (item.status === 'cancelled' || item.status === 'completed') continue;
+
+      const served =
+        typeof item.servedQuantity === 'number'
+          ? item.servedQuantity
+          : ((item as any).servedCount || 0);
+      const pending = Math.max(0, (item.quantity || 0) - served);
+      if (pending <= 0) continue;
+
+      if (isSushiItem(item, menuItems)) {
+        if (isVegItem(item, menuItems)) {
+          pendingVegSushi += pending;
+        } else {
+          pendingNonVegSushi += pending;
+        }
+      } else if (isKitchenItem(item, menuItems)) {
+        pendingKitchen += pending;
+      }
+    }
+  }
+
+  return {
+    vegSushi: calculateStationWaitEstimate(pendingVegSushi),
+    nonVegSushi: calculateStationWaitEstimate(pendingNonVegSushi),
+    kitchen: calculateStationWaitEstimate(pendingKitchen),
+  };
+};
+
 /**
  * Rounds raw minutes into customer-friendly 5-minute windows and urgency levels.
  * e.g. 0m -> "No wait • Immediate", 3.5m -> "~5–10 mins", 17.5m -> "~20–25 mins".
@@ -2739,19 +3033,17 @@ export const formatWaitWindow = (
 } => {
   if (minutes <= 0) {
     return {
-      formattedRange: 'No wait • Immediate',
-      compactRange: 'Immediate',
+      formattedRange: '0m',
+      compactRange: '0m',
       min: 0,
-      max: 5,
+      max: 0,
       urgencyLevel: 'low',
     };
   }
 
   const ceil5 = Math.ceil(minutes / 5) * 5;
-  const min = ceil5;
-  const max = ceil5 + 5;
-  const formattedRange = `~${min}–${max} mins`;
-  const compactRange = `${min}–${max}m`;
+  const formattedRange = `${ceil5}m`;
+  const compactRange = `${ceil5}m`;
 
   let urgencyLevel: 'low' | 'medium' | 'high' = 'low';
   if (ceil5 <= 10) {
@@ -2762,7 +3054,7 @@ export const formatWaitWindow = (
     urgencyLevel = 'high';
   }
 
-  return { formattedRange, compactRange, min, max, urgencyLevel };
+  return { formattedRange, compactRange, min: ceil5, max: ceil5, urgencyLevel };
 };
 
 export const getSushiWaitOffset = async (): Promise<number> => {

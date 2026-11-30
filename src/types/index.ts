@@ -73,6 +73,23 @@ export interface Order {
   isPaid?: boolean;       // True if fully paid with zero balance due
   notified?: boolean;     // True if customer has been notified via WhatsApp for the whole order
   notifiedAt?: string;    // ISO timestamp when whole order WhatsApp notification was dispatched
+  isExpressDrink?: boolean; // Grab-and-go express beverage sale (Water Bottle, Diet Coke)
+}
+
+export interface ExpressDrinkCounts {
+  waterCount: number;
+  dietCokeCount: number;
+  totalDrinkCount: number;
+}
+
+export interface SaveExpressDrinkSaleOptions {
+  waterQty: number;
+  dietCokeQty: number;
+  waterPrice: number;
+  dietCokePrice: number;
+  paymentMethod: 'Cash' | 'UPI' | 'Split';
+  upiAmount?: number;
+  cashAmount?: number;
 }
 
 export type OrderInput = Omit<Order, 'id' | 'token' | 'timestamp' | 'status' | 'completedAt'> & {
@@ -106,10 +123,27 @@ export interface ItemSalesSummary {
 
 export type DateRangeOption = 'today' | '7days' | 'custom' | 'all' | '30days';
 
+export interface StationWaitEstimate {
+  pendingCount: number;
+  rawMinutes: number;
+  totalMinutes: number;
+  minMinutes: number;
+  maxMinutes: number;
+  formattedRange: string;
+  compactRange: string;
+  urgencyLevel: 'low' | 'medium' | 'high';
+}
+
+export interface AllWaitEstimates {
+  vegSushi: StationWaitEstimate;
+  nonVegSushi: StationWaitEstimate;
+  kitchen: StationWaitEstimate;
+}
+
 export interface SushiWaitEstimate {
   pendingSushiCount: number;
   rawMinutes: number;
-  manualOffsetMins: number;
+  manualOffsetMins?: number;
   totalMinutes: number;
   minMinutes: number;
   maxMinutes: number;
@@ -128,7 +162,7 @@ export interface SushiWaitOptions {
 export interface KitchenWaitEstimate {
   pendingKitchenCount: number;
   rawMinutes: number;
-  manualOffsetMins: number;
+  manualOffsetMins?: number;
   totalMinutes: number;
   minMinutes: number;
   maxMinutes: number;

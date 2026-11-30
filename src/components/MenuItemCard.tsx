@@ -54,7 +54,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
       ]}
     >
       <View style={styles.contentRow}>
-        {/* Left Column: Dish photo thumbnail (square with rounded corners, ~76x76) */}
+        {/* Left Column: Dish photo thumbnail (square with rounded corners, 56x56) */}
         <View style={styles.thumbnailWrapper}>
           {item.imageUrl && !imageError ? (
             <Image
@@ -65,7 +65,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
             />
           ) : (
             <View style={styles.thumbnailFallback}>
-              <Utensils size={24} color={COLORS.natural} />
+              <Utensils size={18} color={COLORS.natural} />
             </View>
           )}
           {!isAvailable && (
@@ -75,9 +75,9 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
           )}
         </View>
 
-        {/* Right Column: flex: 1, stacked vertically */}
+        {/* Right Column: flex: 1, 2-line layout */}
         <View style={styles.rightCol}>
-          {/* Row 1: Dish Name + Veg/Non-Veg Dot Indicator */}
+          {/* Top Line: Veg/Non-Veg Dot Indicator + Dish Name */}
           <View style={styles.titleRow}>
             <View style={styles.titleWithVeg}>
               <VegBadge isVeg={item.isVeg} size={14} />
@@ -96,20 +96,9 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
             )}
           </View>
 
-          {/* Row 2: Dish Description (COLORS.slate, 2 lines max) */}
-          {item.description ? (
-            <Text
-              style={styles.description}
-              numberOfLines={2}
-              ellipsizeMode="tail"
-            >
-              {item.description}
-            </Text>
-          ) : null}
-
-          {/* Row 3: Bottom Action Row (justifyContent: 'space-between', alignItems: 'center') */}
+          {/* Bottom Line: Price on the left, + ADD or stepper on the right */}
           <View style={styles.bottomRow}>
-            {/* Price on the left in bold COLORS.forest */}
+            {/* Price on the left */}
             <View style={styles.priceContainer}>
               <Text style={styles.priceText}>₹{item.price}</Text>
             </View>
@@ -129,7 +118,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
                     onPress={handleMinus}
                     activeOpacity={0.7}
                   >
-                    <Minus size={14} color={COLORS.white} strokeWidth={2.6} />
+                    <Minus size={13} color={COLORS.white} strokeWidth={2.6} />
                   </TouchableOpacity>
 
                   <Text style={styles.stepperQty}>{quantity}</Text>
@@ -140,7 +129,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
                     onPress={handlePlus}
                     activeOpacity={0.7}
                   >
-                    <Plus size={14} color={COLORS.white} strokeWidth={2.6} />
+                    <Plus size={13} color={COLORS.white} strokeWidth={2.6} />
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -149,7 +138,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
                   onPress={handlePlus}
                   style={styles.addButton}
                 >
-                  <Plus size={14} color={COLORS.forest} strokeWidth={2.6} />
+                  <Plus size={13} color={COLORS.forest} strokeWidth={2.6} />
                   <Text style={styles.addButtonText}>ADD</Text>
                 </TouchableOpacity>
               )}
@@ -165,9 +154,10 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: COLORS.white,
     borderRadius: 14,
-    padding: SPACING.md,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     marginHorizontal: SPACING.lg,
-    marginBottom: SPACING.md,
+    marginBottom: 8,
     borderWidth: 1.5,
     borderColor: COLORS.border,
     shadowColor: COLORS.forest,
@@ -191,23 +181,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   thumbnailWrapper: {
-    width: 76,
-    height: 76,
-    borderRadius: 12,
+    width: 56,
+    height: 56,
+    borderRadius: 10,
     overflow: 'hidden',
     backgroundColor: COLORS.sage,
-    marginRight: SPACING.md,
+    marginRight: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
     position: 'relative',
   },
   thumbnail: {
-    width: 76,
-    height: 76,
+    width: 56,
+    height: 56,
   },
   thumbnailFallback: {
-    width: 76,
-    height: 76,
+    width: 56,
+    height: 56,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.sage,
@@ -220,20 +210,18 @@ const styles = StyleSheet.create({
   },
   soldOutOverlayText: {
     color: COLORS.white,
-    fontSize: 9,
+    fontSize: 8,
     ...FONTS.heavy,
     letterSpacing: 0.5,
   },
   rightCol: {
     flex: 1,
-    justifyContent: 'space-between',
-    minHeight: 76,
+    justifyContent: 'center',
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 2,
   },
   titleWithVeg: {
     flexDirection: 'row',
@@ -243,10 +231,10 @@ const styles = StyleSheet.create({
     paddingRight: 4,
   },
   name: {
-    fontSize: 14,
+    fontSize: 15,
     color: COLORS.forest,
     ...FONTS.bold,
-    lineHeight: 18,
+    lineHeight: 19,
     flex: 1,
   },
   textDisabled: {
@@ -263,24 +251,17 @@ const styles = StyleSheet.create({
     color: COLORS.amber,
     ...FONTS.bold,
   },
-  description: {
-    fontSize: 12,
-    color: COLORS.slate,
-    ...FONTS.regular,
-    lineHeight: 16,
-    marginBottom: 6,
-  },
   bottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 'auto',
+    marginTop: 6,
   },
   priceContainer: {
     justifyContent: 'center',
   },
   priceText: {
-    fontSize: 16,
+    fontSize: 15,
     color: COLORS.forest,
     ...FONTS.heavy,
   },
@@ -291,16 +272,16 @@ const styles = StyleSheet.create({
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 18,
-    borderWidth: 1.5,
+    gap: 3,
+    paddingHorizontal: 12,
+    paddingVertical: 4.5,
+    borderRadius: 16,
+    borderWidth: 1.4,
     borderColor: COLORS.forest,
     backgroundColor: COLORS.white,
   },
   addButtonText: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: COLORS.forest,
     ...FONTS.heavy,
     letterSpacing: 0.5,
@@ -309,15 +290,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 14,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: COLORS.sage,
   },
   soldOutButtonText: {
-    fontSize: 10,
+    fontSize: 9.5,
     color: COLORS.slate,
     ...FONTS.heavy,
     letterSpacing: 0.3,
@@ -326,10 +307,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.forest,
-    borderRadius: 18,
+    borderRadius: 16,
     paddingHorizontal: 6,
-    paddingVertical: 5,
-    gap: 7,
+    paddingVertical: 3.5,
+    gap: 6,
     shadowColor: COLORS.forest,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
@@ -337,15 +318,15 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   stepperButton: {
-    padding: 3,
+    padding: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepperQty: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: COLORS.white,
     ...FONTS.heavy,
-    minWidth: 16,
+    minWidth: 14,
     textAlign: 'center',
   },
 });

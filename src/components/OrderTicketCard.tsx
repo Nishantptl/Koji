@@ -67,11 +67,14 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
   const isPartial =
     order.paymentStatus === 'Partial' || (amountPaid > 0 && balanceDue > 0);
 
+  const isExpress = Boolean(order.isExpressDrink || order.token === 'QD');
   const orderType =
     order.orderType === 'Take Away' || order.orderType === 'Parcel'
       ? 'Parcel'
       : order.orderType === 'Car'
       ? 'Car'
+      : isExpress
+      ? 'Quick Drink'
       : 'Dine-in';
 
   const paymentLabel = isRefunded
@@ -115,6 +118,8 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
                   ? styles.orderTypeParcel
                   : orderType === 'Car'
                   ? styles.orderTypeCar
+                  : orderType === 'Quick Drink'
+                  ? styles.orderTypeQuickDrink
                   : styles.orderTypeDineIn,
               ]}
             >
@@ -125,6 +130,8 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
                     ? styles.orderTypeParcelText
                     : orderType === 'Car'
                     ? styles.orderTypeCarText
+                    : orderType === 'Quick Drink'
+                    ? styles.orderTypeQuickDrinkText
                     : styles.orderTypeDineInText,
                 ]}
               >
@@ -622,6 +629,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.sage,
     borderColor: COLORS.border,
   },
+  orderTypeQuickDrink: {
+    backgroundColor: '#E6F4FA',
+    borderColor: '#99D5F0',
+  },
   orderTypePillText: {
     fontSize: 10.5,
     ...FONTS.bold,
@@ -636,6 +647,9 @@ const styles = StyleSheet.create({
   },
   orderTypeCarText: {
     color: COLORS.forest,
+  },
+  orderTypeQuickDrinkText: {
+    color: '#0A6C8C',
   },
   dateText: {
     fontSize: 10,

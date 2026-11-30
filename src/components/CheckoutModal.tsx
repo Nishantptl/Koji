@@ -21,13 +21,17 @@ import {
   Sparkles,
   Printer,
   Check,
+  Banknote,
+  Layers,
+  QrCode as QrIcon,
 } from 'lucide-react-native';
+import QRCode from 'react-native-qrcode-svg';
 import * as Haptics from 'expo-haptics';
-import { CartItem, CustomerProfile, OrderType } from '../types';
+import { CartItem, CustomerProfile, OrderType, PaymentMethod, PaymentStatus, UpiConfig } from '../types';
 import { KojiConfirmModal, KojiConfirmModalProps } from './KojiConfirmModal';
 import { VegBadge } from './VegBadge';
 import { TokenBadge } from './TokenBadge';
-import { getCustomerProfiles } from '../services/storage';
+import { getCustomerProfiles, getUpiConfig } from '../services/storage';
 import {
   getAutoPrintPreference,
   setAutoPrintPreference,
@@ -49,6 +53,10 @@ interface CheckoutModalProps {
     discountPercent?: number;
     subtotal?: number;
     orderType?: OrderType;
+    paymentMethod?: PaymentMethod;
+    paymentStatus?: PaymentStatus;
+    upiPaid?: number;
+    cashPaid?: number;
   }) => void;
   isSubmitting?: boolean;
 }
@@ -84,6 +92,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [customerSectionY, setCustomerSectionY] = useState<number>(260);
   const [confirmModal, setConfirmModal] = useState<KojiConfirmModalProps | null>(null);
 
+  // Optional Payment Method State (UPI, Cash, Split)
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'UPI' | 'Cash' | 'Split' | null>(null);
+  const [splitUpiInput, setSplitUpiInput] = useState<string>('');
+  const [splitCashInput, setSplitCashInput] = useState<string>('');
+  const [upiConfig, setUpiConfig] = useState<UpiConfig>({ upiId: '', merchantName: 'Kōji' });
+
   const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
   const scrollToCustomerName = useCallback(() => {
@@ -113,7 +127,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const discountAmount = Math.round((subtotal * discountPercent) / 100);
   const finalTotal = Math.max(0, subtotal - discountAmount);
 
-  // Load returning customer profiles and auto-print preference
+  // Load returning customer profiles, auto-print preference, and UPI config
   useEffect(() => {
     let isMounted = true;
     if (visible) {
@@ -126,6 +140,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       getAutoPrintPreference()
         .then((pref) => {
           if (isMounted) setAutoPrint(pref);
+        })
+        .catch(() => {});
+
+      getUpiConfig()
+        .then((cfg) => {
+          if (isMounted && cfg) setUpiConfig(cfg);
         })
         .catch(() => {});
     }
@@ -142,6 +162,87 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setAutoPrint(newVal);
     setAutoPrintPreference(newVal);
   };
+
+  const handleTogglePaymentMethod = (method: 'UPI' | 'Cash' | 'Split') => {
+    try {
+      Haptics.selectionAsync();
+    } catch {}
+
+    if (selectedPaymentMethod === method) {
+      // Deselect back to Unpaid
+      setSelectedPaymentMethod(null);
+      setSplitUpiInput('');
+      setSplitCashInput('');
+    } else {
+      setSelectedPaymentMethod(method);
+      if (method === 'Split') {
+        const half = Math.ceil(finalTotal / 2);
+        setSplitUpiInput(String(half));
+        setSplitCashInput(String(finalTotal - half));
+      } else {
+        setSplitUpiInput('');
+        setSplitCashInput('');
+      }
+    }
+  };
+
+  const handleSplitUpiChange = (text: string) => {
+    const clean = text.replace(/[^0-9]/g, '');
+    setSplitUpiInput(clean);
+    if (clean) {
+      const num = parseInt(clean, 10);
+      if (num <= finalTotal) {
+        setSplitCashInput(String(finalTotal - num));
+      } else {
+        setSplitCashInput('');
+      }
+    } else {
+      setSplitCashInput('');
+    }
+  };
+
+  const handleSplitCashChange = (text: string) => {
+    const clean = text.replace(/[^0-9]/g, '');
+    setSplitCashInput(clean);
+    if (clean) {
+      const num = parseInt(clean, 10);
+      if (num <= finalTotal) {
+        setSplitUpiInput(String(finalTotal - num));
+      } else {
+        setSplitUpiInput('');
+      }
+    } else {
+      setSplitUpiInput('');
+    }
+  };
+
+  const splitUpiNum = parseInt(splitUpiInput, 10) || 0;
+  const splitCashNum = parseInt(splitCashInput, 10) || 0;
+  const splitTotal = splitUpiNum + splitCashNum;
+  const isSplitUpiExceeded = splitUpiNum > finalTotal;
+  const isSplitCashExceeded = splitCashNum > finalTotal;
+  const isSplitTotalExceeded = splitTotal > finalTotal;
+  const isSplitInvalid =
+    selectedPaymentMethod === 'Split' &&
+    (isSplitUpiExceeded ||
+      isSplitCashExceeded ||
+      isSplitTotalExceeded ||
+      splitTotal !== finalTotal ||
+      splitTotal <= 0);
+
+  const merchantName = upiConfig.merchantName.trim() || 'Kōji';
+  const upiId = upiConfig.upiId.trim();
+  const nextTokenClean = nextToken.startsWith('#') ? nextToken : `#${nextToken}`;
+
+  // Standard NPCI UPI URI for full UPI payment
+  const upiUri = upiId
+    ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(merchantName)}&am=${finalTotal.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Token ${nextTokenClean}`)}`
+    : '';
+
+  // Dynamic NPCI UPI URI for Split Payment (when splitUpiNum > 0)
+  const splitUpiUri = (upiId && splitUpiNum > 0)
+    ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(merchantName)}&am=${splitUpiNum.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Token ${nextTokenClean}`)}`
+    : '';
 
   // Filter returning customer suggestions
   const filteredSuggestions = useMemo(() => {
@@ -241,6 +342,24 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return;
     }
 
+    if (selectedPaymentMethod === 'Split' && isSplitInvalid) {
+      try {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      } catch {}
+      setConfirmModal({
+        visible: true,
+        variant: 'amber',
+        badgeLabel: 'Invalid Split Amount',
+        title: 'Check Split Payment',
+        message: `Total split amount (₹${splitTotal}) must equal the total bill amount (₹${finalTotal}).`,
+        primaryLabel: 'Got It',
+        cancelLabel: '',
+        onPrimaryPress: () => setConfirmModal(null),
+        onClose: () => setConfirmModal(null),
+      });
+      return;
+    }
+
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch {
@@ -256,6 +375,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       discountPercent: discountPercent > 0 ? discountPercent : undefined,
       subtotal,
       orderType,
+      paymentMethod: selectedPaymentMethod || undefined,
+      paymentStatus: selectedPaymentMethod ? 'Paid' : 'Unpaid',
+      upiPaid: selectedPaymentMethod === 'UPI' ? finalTotal : selectedPaymentMethod === 'Split' ? splitUpiNum : 0,
+      cashPaid: selectedPaymentMethod === 'Cash' ? finalTotal : selectedPaymentMethod === 'Split' ? splitCashNum : 0,
     });
 
     // Reset form fields
@@ -264,6 +387,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setNotes('');
     setDiscountPercentInput('');
     setOrderType('Dine-in');
+    setSelectedPaymentMethod(null);
+    setSplitUpiInput('');
+    setSplitCashInput('');
     setValidationError(null);
   };
 
@@ -271,6 +397,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setValidationError(null);
     setDiscountPercentInput('');
     setOrderType('Dine-in');
+    setSelectedPaymentMethod(null);
+    setSplitUpiInput('');
+    setSplitCashInput('');
     onClose();
   };
 
@@ -634,6 +763,183 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </View>
                   </View>
 
+                  {/* PAYMENT Selector (UPI, Cash, Split) */}
+                  <View style={styles.paymentSectionBox}>
+                    <Text style={styles.paymentSectionLabel}>PAYMENT</Text>
+
+                    <View style={styles.paymentPillsRow}>
+                      {(['UPI', 'Cash', 'Split'] as const).map((method) => {
+                        const isSelected = selectedPaymentMethod === method;
+                        return (
+                          <TouchableOpacity
+                            key={method}
+                            activeOpacity={0.8}
+                            onPress={() => handleTogglePaymentMethod(method)}
+                            style={[
+                              styles.paymentSelectorPill,
+                              isSelected && styles.paymentSelectorPillActive,
+                            ]}
+                          >
+                            {method === 'UPI' && (
+                              <QrIcon size={14} color={isSelected ? COLORS.white : COLORS.forest} strokeWidth={2.4} />
+                            )}
+                            {method === 'Cash' && (
+                              <Banknote size={14} color={isSelected ? COLORS.white : COLORS.forest} strokeWidth={2.4} />
+                            )}
+                            {method === 'Split' && (
+                              <Layers size={14} color={isSelected ? COLORS.white : COLORS.forest} strokeWidth={2.4} />
+                            )}
+                            <Text
+                              style={[
+                                styles.paymentSelectorPillText,
+                                isSelected && styles.paymentSelectorPillTextActive,
+                              ]}
+                            >
+                              {method}
+                            </Text>
+                            {isSelected && (
+                              <Check size={13} color={COLORS.white} strokeWidth={2.8} />
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+
+                    {/* Behavior when selected */}
+                    {selectedPaymentMethod === 'UPI' && (
+                      <View style={styles.paymentDetailsContainer}>
+                        {upiConfig.upiId ? (
+                          <View style={styles.upiQrPreviewBox}>
+                            <View style={styles.qrCodeWrapper}>
+                              <QRCode
+                                value={upiUri}
+                                size={140}
+                                color={COLORS.forest}
+                                backgroundColor={COLORS.white}
+                              />
+                            </View>
+                            <Text style={styles.qrMerchantText}>
+                              {merchantName} • ₹{finalTotal}
+                            </Text>
+                            <Text style={styles.qrSubText}>
+                              Customer scans to pay ₹{finalTotal} via UPI
+                            </Text>
+                          </View>
+                        ) : (
+                          <View style={styles.upiConfigWarning}>
+                            <AlertCircle size={15} color={COLORS.amber} />
+                            <Text style={styles.upiConfigWarningText}>
+                              UPI ID not configured in Admin Hub. Order will still be saved as Paid via UPI.
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
+
+                    {selectedPaymentMethod === 'Cash' && (
+                      <View style={styles.paymentDetailsContainer}>
+                        <View style={styles.cashNoticeBox}>
+                          <Banknote size={18} color="#15803D" strokeWidth={2.2} />
+                          <Text style={styles.cashNoticeText}>
+                            Collect ₹{finalTotal} in cash from the customer.
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+
+                    {selectedPaymentMethod === 'Split' && (
+                      <View style={styles.paymentDetailsContainer}>
+                        {/* Split Inputs */}
+                        <View style={styles.splitInputsRow}>
+                          <View style={styles.splitInputCol}>
+                            <Text style={styles.splitInputLabel}>UPI ₹</Text>
+                            <View
+                              style={[
+                                styles.splitInputBox,
+                                isSplitUpiExceeded && styles.splitInputBoxError,
+                              ]}
+                            >
+                              <Text style={styles.splitInputPrefix}>₹</Text>
+                              <TextInput
+                                style={styles.splitInputField}
+                                placeholder="0"
+                                placeholderTextColor={COLORS.slate}
+                                value={splitUpiInput}
+                                onChangeText={handleSplitUpiChange}
+                                keyboardType="numeric"
+                                selectTextOnFocus
+                              />
+                            </View>
+                          </View>
+
+                          <View style={styles.splitInputCol}>
+                            <Text style={styles.splitInputLabel}>Cash ₹</Text>
+                            <View
+                              style={[
+                                styles.splitInputBox,
+                                isSplitCashExceeded && styles.splitInputBoxError,
+                              ]}
+                            >
+                              <Text style={styles.splitInputPrefix}>₹</Text>
+                              <TextInput
+                                style={styles.splitInputField}
+                                placeholder="0"
+                                placeholderTextColor={COLORS.slate}
+                                value={splitCashInput}
+                                onChangeText={handleSplitCashChange}
+                                keyboardType="numeric"
+                                selectTextOnFocus
+                              />
+                            </View>
+                          </View>
+                        </View>
+
+                        {/* Validation message if split sum doesn't match total */}
+                        {isSplitInvalid && (
+                          <View style={styles.splitErrorBanner}>
+                            <AlertCircle size={13} color={COLORS.danger} />
+                            <Text style={styles.splitErrorBannerText}>
+                              {splitTotal > finalTotal
+                                ? `Total split (₹${splitTotal}) exceeds bill (₹${finalTotal}) by ₹${splitTotal - finalTotal}`
+                                : `Total split (₹${splitTotal}) is short of bill (₹${finalTotal}) by ₹${finalTotal - splitTotal}`}
+                            </Text>
+                          </View>
+                        )}
+
+                        {/* Dynamic UPI QR for split portion */}
+                        {splitUpiNum > 0 && !isSplitInvalid && (
+                          <View style={styles.splitQrPreviewBox}>
+                            {upiConfig.upiId ? (
+                              <View style={styles.splitQrContent}>
+                                <View style={styles.qrCodeWrapper}>
+                                  <QRCode
+                                    value={splitUpiUri}
+                                    size={120}
+                                    color={COLORS.forest}
+                                    backgroundColor={COLORS.white}
+                                  />
+                                </View>
+                                <Text style={styles.qrMerchantText}>
+                                  Scan to pay ₹{splitUpiNum} via UPI
+                                </Text>
+                                <Text style={styles.qrSubText}>
+                                  Remaining ₹{splitCashNum} collected as Cash
+                                </Text>
+                              </View>
+                            ) : (
+                              <View style={styles.upiConfigWarning}>
+                                <AlertCircle size={14} color={COLORS.amber} />
+                                <Text style={styles.upiConfigWarningText}>
+                                  UPI ID not configured in Admin Hub.
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                        )}
+                      </View>
+                    )}
+                  </View>
+
                   {/* Auto-Print Station KOTs Toggle */}
                   <TouchableOpacity
                     activeOpacity={0.8}
@@ -670,16 +976,23 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <TouchableOpacity
                   activeOpacity={0.85}
                   onPress={handleConfirmPress}
-                  disabled={isSubmitting || items.length === 0}
+                  disabled={isSubmitting || items.length === 0 || (selectedPaymentMethod === 'Split' && isSplitInvalid)}
                   style={[
                     styles.confirmButton,
-                    (isSubmitting || items.length === 0) && styles.confirmButtonDisabled,
+                    (isSubmitting || items.length === 0 || (selectedPaymentMethod === 'Split' && isSplitInvalid)) &&
+                      styles.confirmButtonDisabled,
                   ]}
                 >
                   <CheckCircle2 size={20} color={COLORS.ivory} strokeWidth={2.4} />
                   <Text style={styles.confirmButtonText}>
                     {isSubmitting
                       ? 'Saving Order...'
+                      : selectedPaymentMethod === 'UPI'
+                      ? `Confirm & Pay UPI ${nextToken} • ₹${finalTotal}`
+                      : selectedPaymentMethod === 'Cash'
+                      ? `Confirm & Pay Cash ${nextToken} • ₹${finalTotal}`
+                      : selectedPaymentMethod === 'Split'
+                      ? `Confirm & Pay Split ${nextToken} • ₹${finalTotal}`
                       : `Confirm & Save ${nextToken} • ₹${finalTotal}`}
                   </Text>
                 </TouchableOpacity>
@@ -1226,11 +1539,11 @@ const styles = StyleSheet.create({
   },
   paymentSectionBox: {
     marginTop: SPACING.md,
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.xs,
   },
   paymentSectionLabel: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: COLORS.organic,
     ...FONTS.heavy,
     letterSpacing: 0.8,
     marginBottom: 8,
@@ -1238,44 +1551,164 @@ const styles = StyleSheet.create({
   paymentPillsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   paymentSelectorPill: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.white,
+    gap: 5,
+    backgroundColor: COLORS.canvas,
     borderWidth: 1.5,
     borderColor: COLORS.border,
     borderRadius: 12,
     paddingVertical: 10,
   },
-  paymentSelectorPillActiveUpi: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
-  },
-  paymentSelectorPillActiveCash: {
-    backgroundColor: COLORS.sage,
-    borderColor: COLORS.border,
+  paymentSelectorPillActive: {
+    backgroundColor: COLORS.forest,
+    borderColor: COLORS.forest,
   },
   paymentSelectorPillText: {
     fontSize: 13,
     color: COLORS.slate,
     ...FONTS.bold,
   },
-  paymentSelectorPillTextActiveUpi: {
-    color: COLORS.forest,
+  paymentSelectorPillTextActive: {
+    color: COLORS.white,
   },
-  paymentSelectorPillTextActiveCash: {
-    color: COLORS.forest,
+  paymentDetailsContainer: {
+    marginTop: 10,
+    gap: 8,
   },
-  paymentHelperText: {
-    fontSize: 11.5,
-    color: COLORS.textMuted,
-    ...FONTS.medium,
+  upiQrPreviewBox: {
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  qrCodeWrapper: {
+    padding: 8,
+    backgroundColor: COLORS.white,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qrMerchantText: {
+    fontSize: 13,
+    ...FONTS.bold,
+    color: COLORS.forest,
     marginTop: 6,
-    paddingHorizontal: 2,
+  },
+  qrSubText: {
+    fontSize: 11,
+    ...FONTS.regular,
+    color: COLORS.slate,
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  upiConfigWarning: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  upiConfigWarningText: {
+    fontSize: 11.5,
+    color: '#92400E',
+    flex: 1,
+    ...FONTS.medium,
+  },
+  cashNoticeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F0FDF4',
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  cashNoticeText: {
+    fontSize: 12.5,
+    ...FONTS.bold,
+    color: '#166534',
+    flex: 1,
+  },
+  splitInputsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  splitInputCol: {
+    flex: 1,
+    gap: 4,
+  },
+  splitInputLabel: {
+    fontSize: 11,
+    ...FONTS.bold,
+    color: COLORS.slate,
+  },
+  splitInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    height: 42,
+  },
+  splitInputBoxError: {
+    borderColor: COLORS.danger,
+    backgroundColor: '#FEF2F2',
+  },
+  splitInputPrefix: {
+    fontSize: 13,
+    ...FONTS.bold,
+    color: COLORS.slate,
+    marginRight: 4,
+  },
+  splitInputField: {
+    flex: 1,
+    fontSize: 14,
+    ...FONTS.bold,
+    color: COLORS.forest,
+    height: '100%',
+  },
+  splitErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FEF2F2',
+    padding: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  splitErrorBannerText: {
+    fontSize: 11,
+    ...FONTS.medium,
+    color: COLORS.danger,
+    flex: 1,
+  },
+  splitQrPreviewBox: {
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginTop: 4,
+  },
+  splitQrContent: {
+    alignItems: 'center',
   },
 });
