@@ -82,11 +82,21 @@ export interface ExpressDrinkCounts {
   totalDrinkCount: number;
 }
 
+export interface ExpressDrinkItemSale {
+  id: string;
+  name: string;
+  price: number;
+  qty: number;
+  category?: string;
+  isVeg?: boolean;
+}
+
 export interface SaveExpressDrinkSaleOptions {
-  waterQty: number;
-  dietCokeQty: number;
-  waterPrice: number;
-  dietCokePrice: number;
+  items?: ExpressDrinkItemSale[];
+  waterQty?: number;
+  dietCokeQty?: number;
+  waterPrice?: number;
+  dietCokePrice?: number;
   paymentMethod: 'Cash' | 'UPI' | 'Split';
   upiAmount?: number;
   cashAmount?: number;

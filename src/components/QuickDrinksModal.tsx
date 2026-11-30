@@ -31,6 +31,7 @@ import {
   getMenuItems,
   saveExpressDrinkSale,
   getUpiConfig,
+  getTodayShiftDrinkItemCounts,
 } from '../services/storage';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
@@ -52,26 +53,28 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
     upiId: '',
     merchantName: 'Kōji',
   });
+  const [shiftCounts, setShiftCounts] = useState<Record<string, number>>({});
 
-  const [waterQty, setWaterQty] = useState<number>(0);
-  const [dietCokeQty, setDietCokeQty] = useState<number>(0);
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'UPI' | 'Split'>('Cash');
   const [splitUpiInput, setSplitUpiInput] = useState<string>('');
   const [splitCashInput, setSplitCashInput] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Load menu items and UPI config whenever opened
+  // Load menu items, UPI config, and live shift sold counts whenever modal opens
   useEffect(() => {
     let isMounted = true;
     if (visible) {
       Promise.all([
         getMenuItems(),
         getUpiConfig(),
+        getTodayShiftDrinkItemCounts(),
       ])
-        .then(([items, cfg]) => {
+        .then(([items, cfg, counts]) => {
           if (isMounted) {
             setMenuItems(items);
             setUpiConfig(cfg);
+            setShiftCounts(counts);
           }
         })
         .catch(() => {});
@@ -81,57 +84,107 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
     };
   }, [visible]);
 
-  // Dynamic price lookup from AsyncStorage with sensible defaults
-  const waterMenuItem = useMemo(() => {
-    return (
-      menuItems.find((m) => m.name.trim().toLowerCase() === 'water bottle') ||
-      menuItems.find((m) => m.name.toLowerCase().includes('water'))
+  // Dynamic Item Discovery:
+  // Discover available items that belong to 'Quick Drinks' or have keywords 'water' / 'coke',
+  // always pinning standard 'Water Bottle' at #1 and 'Diet Coke' at #2.
+  const discoveredDrinks: MenuItem[] = useMemo(() => {
+    const availableItems = menuItems.filter((m) => m.isAvailable !== false);
+
+    // 1. Water Bottle (find existing in menu or use fallback)
+    let water = availableItems.find(
+      (m) => m.name.trim().toLowerCase() === 'water bottle'
     );
+    if (!water) {
+      water = availableItems.find((m) => m.name.toLowerCase().includes('water'));
+    }
+    const waterItem: MenuItem = water || {
+      id: 'mocktail-3',
+      name: 'Water Bottle',
+      price: 20,
+      category: 'Quick Drinks',
+      isVeg: true,
+      isAvailable: true,
+    };
+
+    // 2. Diet Coke (find existing in menu or use fallback)
+    let dietCoke = availableItems.find(
+      (m) => m.name.trim().toLowerCase() === 'diet coke'
+    );
+    if (!dietCoke) {
+      dietCoke = availableItems.find(
+        (m) => m.name.toLowerCase().includes('coke') || m.name.toLowerCase().includes('diet')
+      );
+    }
+    const dietCokeItem: MenuItem = dietCoke || {
+      id: 'mocktail-2',
+      name: 'Diet Coke',
+      price: 40,
+      category: 'Quick Drinks',
+      isVeg: true,
+      isAvailable: true,
+    };
+
+    const list: MenuItem[] = [waterItem, dietCokeItem];
+    const seenIds = new Set<string>([waterItem.id, dietCokeItem.id]);
+    const seenNames = new Set<string>([
+      waterItem.name.trim().toLowerCase(),
+      dietCokeItem.name.trim().toLowerCase(),
+    ]);
+
+    for (const m of availableItems) {
+      const nameLower = m.name.trim().toLowerCase();
+      const catLower = (m.category || '').trim().toLowerCase();
+      const isQuickDrink =
+        catLower === 'quick drinks' ||
+        nameLower.includes('water') ||
+        nameLower.includes('coke');
+
+      if (isQuickDrink && !seenIds.has(m.id) && !seenNames.has(nameLower)) {
+        seenIds.add(m.id);
+        seenNames.add(nameLower);
+        list.push(m);
+      }
+    }
+
+    return list;
   }, [menuItems]);
 
-  const dietCokeMenuItem = useMemo(() => {
-    return (
-      menuItems.find((m) => m.name.trim().toLowerCase() === 'diet coke') ||
-      menuItems.find((m) => m.name.toLowerCase().includes('coke'))
+  const totalQty = useMemo(() => {
+    return discoveredDrinks.reduce((sum, d) => sum + (quantities[d.id] || 0), 0);
+  }, [discoveredDrinks, quantities]);
+
+  const totalAmount = useMemo(() => {
+    return discoveredDrinks.reduce(
+      (sum, d) => sum + (quantities[d.id] || 0) * d.price,
+      0
     );
-  }, [menuItems]);
+  }, [discoveredDrinks, quantities]);
 
-  const waterPrice = waterMenuItem ? waterMenuItem.price : 20;
-  const dietCokePrice = dietCokeMenuItem ? dietCokeMenuItem.price : 40;
-
-  const totalQty = waterQty + dietCokeQty;
-  const totalAmount = waterQty * waterPrice + dietCokeQty * dietCokePrice;
-
-  // Steppers
-  const handleAdjustWater = (delta: number) => {
+  // Dynamic Stepper Adjuster
+  const handleAdjustDrink = (drinkId: string, delta: number) => {
     try {
       Haptics.selectionAsync();
     } catch {}
-    setWaterQty((prev) => {
-      const next = Math.max(0, prev + delta);
-      const nextTotal = next * waterPrice + dietCokeQty * dietCokePrice;
-      if (paymentMethod === 'Split' && nextTotal > 0) {
-        const half = Math.ceil(nextTotal / 2);
-        setSplitUpiInput(String(half));
-        setSplitCashInput(String(nextTotal - half));
-      }
-      return next;
-    });
-  };
+    setQuantities((prev) => {
+      const current = prev[drinkId] || 0;
+      const next = Math.max(0, current + delta);
+      const updated = { ...prev, [drinkId]: next };
 
-  const handleAdjustDietCoke = (delta: number) => {
-    try {
-      Haptics.selectionAsync();
-    } catch {}
-    setDietCokeQty((prev) => {
-      const next = Math.max(0, prev + delta);
-      const nextTotal = waterQty * waterPrice + next * dietCokePrice;
-      if (paymentMethod === 'Split' && nextTotal > 0) {
-        const half = Math.ceil(nextTotal / 2);
-        setSplitUpiInput(String(half));
-        setSplitCashInput(String(nextTotal - half));
+      if (paymentMethod === 'Split') {
+        const nextTotal = discoveredDrinks.reduce(
+          (sum, d) => sum + (updated[d.id] || 0) * d.price,
+          0
+        );
+        if (nextTotal > 0) {
+          const half = Math.ceil(nextTotal / 2);
+          setSplitUpiInput(String(half));
+          setSplitCashInput(String(nextTotal - half));
+        } else {
+          setSplitUpiInput('');
+          setSplitCashInput('');
+        }
       }
-      return next;
+      return updated;
     });
   };
 
@@ -201,8 +254,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
       : '';
 
   const handleModalClose = () => {
-    setWaterQty(0);
-    setDietCokeQty(0);
+    setQuantities({});
     setPaymentMethod('Cash');
     setSplitUpiInput('');
     setSplitCashInput('');
@@ -216,11 +268,30 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
 
     setIsSubmitting(true);
     try {
+      const selectedItems = discoveredDrinks
+        .filter((d) => (quantities[d.id] || 0) > 0)
+        .map((d) => ({
+          id: d.id,
+          name: d.name,
+          price: d.price,
+          qty: quantities[d.id] || 0,
+          category: d.category,
+          isVeg: d.isVeg,
+        }));
+
+      const waterItem = discoveredDrinks.find((d) => d.name.toLowerCase().includes('water'));
+      const cokeItem = discoveredDrinks.find(
+        (d) => d.name.toLowerCase().includes('coke') || d.name.toLowerCase().includes('diet')
+      );
+      const waterQty = waterItem ? quantities[waterItem.id] || 0 : 0;
+      const dietCokeQty = cokeItem ? quantities[cokeItem.id] || 0 : 0;
+
       const savedOrder = await saveExpressDrinkSale({
+        items: selectedItems,
         waterQty,
         dietCokeQty,
-        waterPrice,
-        dietCokePrice,
+        waterPrice: waterItem?.price || 20,
+        dietCokePrice: cokeItem?.price || 40,
         paymentMethod,
         upiAmount:
           paymentMethod === 'UPI'
@@ -237,8 +308,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
       });
 
       // Reset local state
-      setWaterQty(0);
-      setDietCokeQty(0);
+      setQuantities({});
       setPaymentMethod('Cash');
       setSplitUpiInput('');
       setSplitCashInput('');
@@ -270,7 +340,17 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
           keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
           style={[styles.keyboardAvoid, isTablet && styles.tabletKeyboardAvoid]}
         >
-          <View style={[styles.sheetContainer, isTablet && { maxWidth: modalMaxWidth, width: '90%', alignSelf: 'center', borderRadius: 20 }]}>
+          <View
+            style={[
+              styles.sheetContainer,
+              isTablet && {
+                maxWidth: modalMaxWidth,
+                width: '90%',
+                alignSelf: 'center',
+                borderRadius: 20,
+              },
+            ]}
+          >
             {/* Sheet Drag Indicator */}
             <View style={styles.dragBarContainer}>
               <View style={styles.dragBar} />
@@ -306,113 +386,114 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              {/* Beverage Stepper Cards */}
+              {/* Dynamic Beverage Stepper Cards */}
               <View style={styles.stepperCardsContainer}>
-                {/* 1. Water Bottle Card */}
-                <View
-                  style={[
-                    styles.drinkCard,
-                    waterQty > 0 && styles.drinkCardActiveWater,
-                  ]}
-                >
-                  <View style={styles.drinkCardLeft}>
-                    <View style={styles.waterIconCircle}>
-                      <Droplets size={18} color="#0284C7" strokeWidth={2.4} />
-                    </View>
-                    <View style={styles.drinkInfoStack}>
-                      <Text style={styles.drinkName}>Water Bottle</Text>
-                      <Text style={styles.drinkPrice}>
-                        ₹{waterPrice} each
-                        {waterQty > 0 ? ` • ₹${waterQty * waterPrice}` : ''}
-                      </Text>
-                    </View>
-                  </View>
+                {discoveredDrinks.map((drink) => {
+                  const qty = quantities[drink.id] || 0;
+                  const nameLower = drink.name.toLowerCase();
+                  const isWater = nameLower.includes('water');
+                  const isCoke = nameLower.includes('coke') || nameLower.includes('diet');
 
-                  <View style={styles.stepperGroup}>
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => handleAdjustWater(-1)}
-                      disabled={waterQty <= 0}
+                  const soldCount =
+                    shiftCounts[drink.id] ||
+                    shiftCounts[drink.name.trim().toLowerCase()] ||
+                    0;
+
+                  return (
+                    <View
+                      key={drink.id}
                       style={[
-                        styles.stepperBtn,
-                        waterQty <= 0 && styles.stepperBtnDisabled,
+                        styles.drinkCard,
+                        qty > 0 &&
+                          (isWater
+                            ? styles.drinkCardActiveWater
+                            : isCoke
+                            ? styles.drinkCardActiveCoke
+                            : styles.drinkCardActiveNeutral),
                       ]}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Decrease water quantity"
                     >
-                      <Minus
-                        size={14}
-                        color={waterQty <= 0 ? COLORS.slate : COLORS.forest}
-                        strokeWidth={2.6}
-                      />
-                    </TouchableOpacity>
+                      <View style={styles.drinkCardLeft}>
+                        <View
+                          style={
+                            isWater
+                              ? styles.waterIconCircle
+                              : isCoke
+                              ? styles.cokeIconCircle
+                              : styles.neutralIconCircle
+                          }
+                        >
+                          {isWater ? (
+                            <Droplets size={16} color="#0284C7" strokeWidth={2.4} />
+                          ) : (
+                            <CupSoda
+                              size={16}
+                              color={isCoke ? '#DC2626' : COLORS.forest}
+                              strokeWidth={2.4}
+                            />
+                          )}
+                        </View>
+                        <View style={styles.drinkInfoStack}>
+                          <View style={styles.drinkNameRow}>
+                            <Text style={styles.drinkName} numberOfLines={1}>
+                              {drink.name}
+                            </Text>
+                            <View
+                              style={[
+                                styles.soldBadge,
+                                soldCount > 0 && styles.soldBadgeActive,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.soldBadgeText,
+                                  soldCount > 0 && styles.soldBadgeTextActive,
+                                ]}
+                              >
+                                Sold: {soldCount}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text style={styles.drinkPrice}>
+                            ₹{drink.price} each
+                            {qty > 0 ? ` • ₹${qty * drink.price}` : ''}
+                          </Text>
+                        </View>
+                      </View>
 
-                    <Text style={styles.stepperCountText}>{waterQty}</Text>
+                      <View style={styles.stepperGroup}>
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={() => handleAdjustDrink(drink.id, -1)}
+                          disabled={qty <= 0}
+                          style={[
+                            styles.stepperBtn,
+                            qty <= 0 && styles.stepperBtnDisabled,
+                          ]}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityLabel={`Decrease ${drink.name} quantity`}
+                        >
+                          <Minus
+                            size={14}
+                            color={qty <= 0 ? COLORS.slate : COLORS.forest}
+                            strokeWidth={2.6}
+                          />
+                        </TouchableOpacity>
 
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => handleAdjustWater(1)}
-                      style={[styles.stepperBtn, styles.stepperBtnPlus]}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Increase water quantity"
-                    >
-                      <Plus size={14} color={COLORS.forest} strokeWidth={2.6} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
+                        <Text style={styles.stepperCountText}>{qty}</Text>
 
-                {/* 2. Diet Coke Card */}
-                <View
-                  style={[
-                    styles.drinkCard,
-                    dietCokeQty > 0 && styles.drinkCardActiveCoke,
-                  ]}
-                >
-                  <View style={styles.drinkCardLeft}>
-                    <View style={styles.cokeIconCircle}>
-                      <CupSoda size={18} color="#DC2626" strokeWidth={2.4} />
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={() => handleAdjustDrink(drink.id, 1)}
+                          style={[styles.stepperBtn, styles.stepperBtnPlus]}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityLabel={`Increase ${drink.name} quantity`}
+                        >
+                          <Plus size={14} color={COLORS.forest} strokeWidth={2.6} />
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                    <View style={styles.drinkInfoStack}>
-                      <Text style={styles.drinkName}>Diet Coke</Text>
-                      <Text style={styles.drinkPrice}>
-                        ₹{dietCokePrice} each
-                        {dietCokeQty > 0 ? ` • ₹${dietCokeQty * dietCokePrice}` : ''}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.stepperGroup}>
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => handleAdjustDietCoke(-1)}
-                      disabled={dietCokeQty <= 0}
-                      style={[
-                        styles.stepperBtn,
-                        dietCokeQty <= 0 && styles.stepperBtnDisabled,
-                      ]}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Decrease Diet Coke quantity"
-                    >
-                      <Minus
-                        size={14}
-                        color={dietCokeQty <= 0 ? COLORS.slate : COLORS.forest}
-                        strokeWidth={2.6}
-                      />
-                    </TouchableOpacity>
-
-                    <Text style={styles.stepperCountText}>{dietCokeQty}</Text>
-
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => handleAdjustDietCoke(1)}
-                      style={[styles.stepperBtn, styles.stepperBtnPlus]}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Increase Diet Coke quantity"
-                    >
-                      <Plus size={14} color={COLORS.forest} strokeWidth={2.6} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
+                  );
+                })}
               </View>
 
               {/* Total Calculation Row */}
@@ -484,7 +565,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                 {/* Cash Details */}
                 {paymentMethod === 'Cash' && totalAmount > 0 && (
                   <View style={styles.cashNoticeBox}>
-                    <Banknote size={18} color="#15803D" strokeWidth={2.2} />
+                    <Banknote size={17} color="#15803D" strokeWidth={2.2} />
                     <Text style={styles.cashNoticeText}>
                       Collect ₹{totalAmount} in cash from customer.
                     </Text>
@@ -499,7 +580,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                         <View style={styles.qrCodeWrapper}>
                           <QRCode
                             value={upiUri}
-                            size={150}
+                            size={130}
                             color={COLORS.forest}
                             backgroundColor={COLORS.white}
                           />
@@ -585,7 +666,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                         <View style={styles.qrCodeWrapper}>
                           <QRCode
                             value={splitUpiUri}
-                            size={115}
+                            size={110}
                             color={COLORS.forest}
                             backgroundColor={COLORS.white}
                           />
@@ -621,7 +702,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                     styles.completeBtnDisabled,
                 ]}
               >
-                <CheckCircle2 size={20} color={COLORS.white} strokeWidth={2.4} />
+                <CheckCircle2 size={19} color={COLORS.white} strokeWidth={2.4} />
                 <Text style={styles.completeBtnText}>
                   {isSubmitting
                     ? 'Recording Sale...'
@@ -678,11 +759,11 @@ const styles = StyleSheet.create({
   },
   dragBarContainer: {
     alignItems: 'center',
-    paddingTop: 10,
+    paddingTop: 8,
     paddingBottom: 4,
   },
   dragBar: {
-    width: 40,
+    width: 38,
     height: 4,
     borderRadius: 2,
     backgroundColor: COLORS.border,
@@ -691,9 +772,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: SPACING.xl,
-    paddingTop: SPACING.sm,
-    paddingBottom: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: 4,
+    paddingBottom: 8,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.borderLight,
   },
@@ -704,9 +785,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#ECFDF5',
     alignItems: 'center',
     justifyContent: 'center',
@@ -722,7 +803,7 @@ const styles = StyleSheet.create({
     ...FONTS.bold,
   },
   headerSubtitle: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: COLORS.slate,
     ...FONTS.regular,
     marginTop: 1,
@@ -738,13 +819,13 @@ const styles = StyleSheet.create({
     maxHeight: 520,
   },
   scrollContentContainer: {
-    paddingHorizontal: SPACING.xl,
-    paddingTop: 8,
-    paddingBottom: 8,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: 6,
+    paddingBottom: 6,
   },
   stepperCardsContainer: {
-    gap: 8,
-    marginTop: 4,
+    gap: 6,
+    marginTop: 2,
   },
   drinkCard: {
     flexDirection: 'row',
@@ -753,10 +834,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    borderRadius: 14,
-    paddingVertical: 8,
+    borderRadius: 12,
+    paddingVertical: 7,
     paddingHorizontal: 12,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   drinkCardActiveWater: {
     borderColor: '#38BDF8',
@@ -766,6 +847,10 @@ const styles = StyleSheet.create({
     borderColor: '#F87171',
     backgroundColor: '#FEF2F2',
   },
+  drinkCardActiveNeutral: {
+    borderColor: '#86EFAC',
+    backgroundColor: '#F0FDF4',
+  },
   drinkCardLeft: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -773,31 +858,65 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   waterIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: '#E0F2FE',
     alignItems: 'center',
     justifyContent: 'center',
   },
   cokeIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  neutralIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#DCFCE7',
     alignItems: 'center',
     justifyContent: 'center',
   },
   drinkInfoStack: {
     flex: 1,
   },
+  drinkNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   drinkName: {
-    fontSize: 15,
+    fontSize: 14,
     ...FONTS.bold,
     color: COLORS.forest,
+    flexShrink: 1,
+  },
+  soldBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    marginLeft: 6,
+  },
+  soldBadgeActive: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  soldBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  soldBadgeTextActive: {
+    color: '#065F46',
   },
   drinkPrice: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: COLORS.slate,
     ...FONTS.medium,
     marginTop: 1,
@@ -810,13 +929,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderLight,
     padding: 2,
-    gap: 3,
-    height: 34,
+    gap: 2,
+    height: 32,
   },
   stepperBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 7,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -832,10 +951,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.canvas,
   },
   stepperCountText: {
-    fontSize: 16,
+    fontSize: 15,
     ...FONTS.heavy,
     color: COLORS.forest,
-    minWidth: 26,
+    minWidth: 24,
     textAlign: 'center',
   },
   totalRow: {
@@ -843,44 +962,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: COLORS.white,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderWidth: 1,
     borderColor: COLORS.border,
-    marginBottom: 8,
+    marginBottom: 6,
+    marginTop: 2,
   },
   totalLabel: {
-    fontSize: 10.5,
+    fontSize: 10,
     color: COLORS.organic,
     ...FONTS.heavy,
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
   totalSubtext: {
-    fontSize: 11,
+    fontSize: 10.5,
     color: COLORS.slate,
     ...FONTS.regular,
   },
   totalAmountText: {
-    fontSize: 20,
+    fontSize: 19,
     ...FONTS.heavy,
     color: COLORS.forest,
   },
   paymentSectionBox: {
     marginTop: 2,
-    gap: 6,
+    gap: 5,
   },
   paymentSectionLabel: {
-    fontSize: 10.5,
+    fontSize: 10,
     color: COLORS.organic,
     ...FONTS.heavy,
-    letterSpacing: 0.6,
-    marginBottom: 2,
+    letterSpacing: 0.5,
+    marginBottom: 1,
   },
   paymentPillsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
   paymentPill: {
     flex: 1,
@@ -891,15 +1011,15 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingVertical: 7,
+    borderRadius: 9,
+    paddingVertical: 6,
   },
   paymentPillActive: {
     backgroundColor: COLORS.forest,
     borderColor: COLORS.forest,
   },
   paymentPillText: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: COLORS.slate,
     ...FONTS.bold,
   },
@@ -911,34 +1031,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     backgroundColor: '#F0FDF4',
-    paddingVertical: 8,
+    paddingVertical: 7,
     paddingHorizontal: 10,
-    borderRadius: 10,
+    borderRadius: 9,
     borderWidth: 1,
     borderColor: '#86EFAC',
-    marginTop: 4,
+    marginTop: 3,
   },
   cashNoticeText: {
-    fontSize: 12,
+    fontSize: 11.5,
     ...FONTS.bold,
     color: '#166534',
     flex: 1,
   },
   upiQrBox: {
     backgroundColor: COLORS.white,
-    borderRadius: 12,
-    paddingVertical: 8,
+    borderRadius: 11,
+    paddingVertical: 7,
     paddingHorizontal: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: 3,
   },
   upiQrContent: {
     alignItems: 'center',
   },
   qrCodeWrapper: {
-    padding: 6,
+    padding: 5,
     backgroundColor: COLORS.white,
     borderRadius: 8,
     borderWidth: 1,
@@ -947,13 +1067,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   qrMerchantText: {
-    fontSize: 12.5,
+    fontSize: 12,
     ...FONTS.bold,
     color: COLORS.forest,
-    marginTop: 4,
+    marginTop: 3,
   },
   qrSubText: {
-    fontSize: 10.5,
+    fontSize: 10,
     color: COLORS.slate,
     marginTop: 1,
     textAlign: 'center',
@@ -963,18 +1083,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     backgroundColor: '#FFFBEB',
-    padding: 10,
-    borderRadius: 10,
+    padding: 8,
+    borderRadius: 9,
     borderWidth: 1,
     borderColor: '#FDE68A',
   },
   upiWarningText: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: '#92400E',
     flex: 1,
   },
   splitSection: {
-    gap: 6,
+    gap: 5,
   },
   splitInputsRow: {
     flexDirection: 'row',
@@ -982,10 +1102,10 @@ const styles = StyleSheet.create({
   },
   splitInputCol: {
     flex: 1,
-    gap: 3,
+    gap: 2,
   },
   splitInputLabel: {
-    fontSize: 10.5,
+    fontSize: 10,
     ...FONTS.bold,
     color: COLORS.slate,
   },
@@ -995,23 +1115,23 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    borderRadius: 9,
     paddingHorizontal: 8,
-    height: 38,
+    height: 36,
   },
   splitInputBoxError: {
     borderColor: COLORS.danger,
     backgroundColor: '#FEF2F2',
   },
   splitInputPrefix: {
-    fontSize: 12.5,
+    fontSize: 12,
     ...FONTS.bold,
     color: COLORS.slate,
     marginRight: 3,
   },
   splitInputField: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 13,
     ...FONTS.bold,
     color: COLORS.forest,
     height: '100%',
@@ -1022,31 +1142,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     backgroundColor: '#FEF2F2',
-    padding: 8,
+    padding: 7,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#FECACA',
   },
   splitErrorBannerText: {
-    fontSize: 11,
+    fontSize: 10.5,
     color: COLORS.danger,
     ...FONTS.medium,
     flex: 1,
   },
   footer: {
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: 10,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 8,
     borderTopWidth: 1,
     borderTopColor: COLORS.borderLight,
     backgroundColor: COLORS.ivory,
   },
   completeBtn: {
-    height: 46,
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.forest,
-    borderRadius: 12,
+    borderRadius: 11,
     gap: 8,
   },
   completeBtnDisabled: {
@@ -1054,7 +1174,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.slate,
   },
   completeBtnText: {
-    fontSize: 15,
+    fontSize: 14.5,
     ...FONTS.bold,
     color: COLORS.white,
   },

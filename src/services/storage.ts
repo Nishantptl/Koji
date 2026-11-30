@@ -783,7 +783,7 @@ export const saveOrder = async (orderData: OrderInput): Promise<Order> => {
 };
 
 /**
- * Saves a fast grab-and-go express drink sale (Water Bottle and/or Diet Coke).
+ * Saves a fast grab-and-go express drink sale (Water Bottle, Diet Coke, or any Quick Drinks item).
  * Completed immediately with 100% accurate shift revenue and dish tally accounting,
  * without consuming a sequential kitchen token or printing a KOT.
  */
@@ -791,6 +791,7 @@ export const saveExpressDrinkSale = async (
   options: SaveExpressDrinkSaleOptions
 ): Promise<Order> => {
   const {
+    items: inputItems,
     waterQty = 0,
     dietCokeQty = 0,
     waterPrice = 20,
@@ -800,42 +801,62 @@ export const saveExpressDrinkSale = async (
     cashAmount,
   } = options;
 
-  if (waterQty <= 0 && dietCokeQty <= 0) {
+  const items: CartItem[] = [];
+
+  if (inputItems && inputItems.length > 0) {
+    for (const it of inputItems) {
+      if (it.qty > 0) {
+        items.push({
+          id: it.id || `drink-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          name: it.name,
+          price: it.price,
+          quantity: it.qty,
+          category: it.category || 'Quick Drinks',
+          isVeg: it.isVeg !== undefined ? it.isVeg : true,
+          status: 'completed',
+          servedQuantity: it.qty,
+          isPrinted: true,
+        });
+      }
+    }
+  } else {
+    // Legacy fallback for waterQty / dietCokeQty
+    if (waterQty > 0) {
+      items.push({
+        id: 'mocktail-3',
+        name: 'Water Bottle',
+        price: waterPrice,
+        quantity: waterQty,
+        category: 'Mocktail',
+        isVeg: true,
+        status: 'completed',
+        servedQuantity: waterQty,
+        isPrinted: true,
+      });
+    }
+    if (dietCokeQty > 0) {
+      items.push({
+        id: 'mocktail-2',
+        name: 'Diet Coke',
+        price: dietCokePrice,
+        quantity: dietCokeQty,
+        category: 'Mocktail',
+        isVeg: true,
+        status: 'completed',
+        servedQuantity: dietCokeQty,
+        isPrinted: true,
+      });
+    }
+  }
+
+  if (items.length === 0) {
     throw new Error('Please select at least one drink to complete sale.');
   }
 
   await checkAndHandleDailyRollover();
   const existingOrders = await getOrders();
 
-  const items: CartItem[] = [];
-  if (waterQty > 0) {
-    items.push({
-      id: 'mocktail-3',
-      name: 'Water Bottle',
-      price: waterPrice,
-      quantity: waterQty,
-      category: 'Mocktail',
-      isVeg: true,
-      status: 'completed',
-      servedQuantity: waterQty,
-      isPrinted: true,
-    });
-  }
-  if (dietCokeQty > 0) {
-    items.push({
-      id: 'mocktail-2',
-      name: 'Diet Coke',
-      price: dietCokePrice,
-      quantity: dietCokeQty,
-      category: 'Mocktail',
-      isVeg: true,
-      status: 'completed',
-      servedQuantity: dietCokeQty,
-      isPrinted: true,
-    });
-  }
-
-  const totalAmount = waterQty * waterPrice + dietCokeQty * dietCokePrice;
+  const totalAmount = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
   let upiPaid = 0;
   let cashPaid = 0;
@@ -902,13 +923,14 @@ export const saveExpressDrinkSale = async (
 };
 
 /**
- * Calculates how many Water Bottles and Diet Cokes have been sold across today's shift.
+ * Calculates how many Water Bottles, Diet Cokes, and Total Quick Drinks have been sold across today's shift.
  */
 export const getTodayShiftDrinkCounts = async (): Promise<ExpressDrinkCounts> => {
   const orders = await getOrders();
   const todayOrders = orders.filter((o) => isOrderFromToday(o.timestamp));
   let waterCount = 0;
   let dietCokeCount = 0;
+  let totalCount = 0;
 
   for (const order of todayOrders) {
     if ((order as any).status === 'cancelled' || order.status === 'Cancelled') continue;
@@ -916,11 +938,20 @@ export const getTodayShiftDrinkCounts = async (): Promise<ExpressDrinkCounts> =>
     for (const item of order.items) {
       if (item.status === 'cancelled') continue;
       const name = item.name ? item.name.toLowerCase() : '';
+      const cat = item.category ? item.category.trim().toLowerCase() : '';
       const qty = typeof item.quantity === 'number' ? item.quantity : 1;
-      if (name.includes('water')) {
+
+      const isWater = name.includes('water');
+      const isCoke = name.includes('coke') || name.includes('diet');
+      const isQuickDrink = cat === 'quick drinks' || isWater || isCoke;
+
+      if (isWater) {
         waterCount += qty;
-      } else if (name.includes('coke') || name.includes('diet')) {
+      } else if (isCoke) {
         dietCokeCount += qty;
+      }
+      if (isQuickDrink || order.isExpressDrink) {
+        totalCount += qty;
       }
     }
   }
@@ -928,8 +959,36 @@ export const getTodayShiftDrinkCounts = async (): Promise<ExpressDrinkCounts> =>
   return {
     waterCount,
     dietCokeCount,
-    totalDrinkCount: waterCount + dietCokeCount,
+    totalDrinkCount: Math.max(totalCount, waterCount + dietCokeCount),
   };
+};
+
+/**
+ * Calculates today's shift sold count for each drink item (keyed by itemId and lowercase item name).
+ * Checks all active/completed non-cancelled orders from today (both Express QD orders and regular tickets).
+ */
+export const getTodayShiftDrinkItemCounts = async (): Promise<Record<string, number>> => {
+  const orders = await getOrders();
+  const todayOrders = orders.filter((o) => isOrderFromToday(o.timestamp));
+  const counts: Record<string, number> = {};
+
+  for (const order of todayOrders) {
+    if ((order as any).status === 'cancelled' || order.status === 'Cancelled') continue;
+    if (!Array.isArray(order.items)) continue;
+    for (const item of order.items) {
+      if (item.status === 'cancelled') continue;
+      const qty = typeof item.quantity === 'number' ? item.quantity : 1;
+      if (item.id) {
+        counts[item.id] = (counts[item.id] || 0) + qty;
+      }
+      if (item.name) {
+        const cleanName = item.name.trim().toLowerCase();
+        counts[cleanName] = (counts[cleanName] || 0) + qty;
+      }
+    }
+  }
+
+  return counts;
 };
 
 export const updateOrderStatus = async (
@@ -2671,7 +2730,7 @@ export const getContactSyncAccount = async (): Promise<ContactSyncAccount | null
   try {
     const raw = await AsyncStorage.getItem(CONTACT_SYNC_ACCOUNT_KEY);
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch { }
   return null;
 };
 
@@ -2684,7 +2743,7 @@ export const setContactSyncAccount = async (
     } else {
       await AsyncStorage.setItem(CONTACT_SYNC_ACCOUNT_KEY, JSON.stringify(account));
     }
-  } catch {}
+  } catch { }
 };
 
 export const getAvailableContactContainers = async (requestIfMissing = true): Promise<Contacts.Container[]> => {
@@ -3104,14 +3163,14 @@ export const getSushiWaitOffset = async (): Promise<number> => {
       const parsed = parseInt(val, 10);
       return isNaN(parsed) ? 0 : parsed;
     }
-  } catch {}
+  } catch { }
   return 0;
 };
 
 export const setSushiWaitOffset = async (offset: number): Promise<void> => {
   try {
     await AsyncStorage.setItem(SUSHI_WAIT_OFFSET_KEY, offset.toString());
-  } catch {}
+  } catch { }
 };
 
 /**
@@ -3256,14 +3315,14 @@ export const getKitchenWaitOffset = async (): Promise<number> => {
       const parsed = parseInt(val, 10);
       return isNaN(parsed) ? 0 : parsed;
     }
-  } catch {}
+  } catch { }
   return 0;
 };
 
 export const setKitchenWaitOffset = async (offset: number): Promise<void> => {
   try {
     await AsyncStorage.setItem(KITCHEN_WAIT_OFFSET_KEY, offset.toString());
-  } catch {}
+  } catch { }
 };
 
 /**

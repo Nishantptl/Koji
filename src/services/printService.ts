@@ -106,6 +106,134 @@ export function getOrderStationKots(order: Order, itemsOverride?: CartItem[]): S
   return stations;
 }
 
+export interface MultiStationOrderStats {
+  vegCount: number;
+  nonVegCount: number;
+  kitchenCount: number;
+  activeStationCount: number;
+  totalOrderItems: number;
+  breakdown: string[];
+}
+
+/**
+ * Calculates active (non-cancelled) item counts across the 3 KOT kitchen stations for the full order:
+ * - vegCount: sum of quantities where category === 'Sushi' && isVeg === true
+ * - nonVegCount: sum of quantities where category === 'Sushi' && isVeg === false
+ * - kitchenCount: sum of quantities where category !== 'Sushi'
+ * - activeStationCount: how many of those 3 counts are > 0
+ * - totalOrderItems: vegCount + nonVegCount + kitchenCount
+ */
+export function getMultiStationOrderStats(order: Order): MultiStationOrderStats {
+  const activeItems = (order.items || []).filter(
+    (item) => item.status !== 'cancelled' && !(item as any).isCancelled && item.quantity > 0
+  );
+
+  let vegCount = 0;
+  let nonVegCount = 0;
+  let kitchenCount = 0;
+
+  for (const item of activeItems) {
+    const qty = typeof item.quantity === 'number' ? item.quantity : 1;
+    if (item.category === 'Sushi') {
+      if (item.isVeg === true) {
+        vegCount += qty;
+      } else {
+        nonVegCount += qty;
+      }
+    } else {
+      kitchenCount += qty;
+    }
+  }
+
+  const breakdown: string[] = [];
+  if (vegCount > 0) breakdown.push(`${vegCount} Veg`);
+  if (nonVegCount > 0) breakdown.push(`${nonVegCount} Non-Veg`);
+  if (kitchenCount > 0) breakdown.push(`${kitchenCount} Kitchen`);
+
+  const activeStationCount = breakdown.length;
+  const totalOrderItems = vegCount + nonVegCount + kitchenCount;
+
+  return {
+    vegCount,
+    nonVegCount,
+    kitchenCount,
+    activeStationCount,
+    totalOrderItems,
+    breakdown,
+  };
+}
+
+/**
+ * Generates the clean, bold 2-line Multi-Station Footer for existing station KOTs.
+ * Only printed when activeStationCount >= 2 (order spans 2 or more stations).
+ * Wrapped cleanly for 32-column (58mm) and 48-column (80mm) paper so it never clips.
+ */
+export function formatMultiStationKotFooterLines(
+  order: Order,
+  width = ROLL_WIDTH
+): string[] {
+  const stats = getMultiStationOrderStats(order);
+  if (stats.activeStationCount < 2) return [];
+
+  const lines: string[] = [];
+  lines.push(divider('-', width));
+
+  const breakdownStr = stats.breakdown.join(', ');
+  const fullLine1 = `FULL ORDER: ${stats.totalOrderItems} ITEMS (${breakdownStr})`;
+  const line2Text =
+    order.orderType === 'Parcel' || order.orderType === 'Car'
+      ? 'WAIT FOR ALL ITEMS BEFORE PACKING!'
+      : 'CHECK ALL ITEMS FOR THIS TABLE!';
+
+  // Format Line 1 (Bold)
+  if (fullLine1.length <= width) {
+    lines.push(`${ESCPOS_BOLD_ON}${padCenter(fullLine1, width)}${ESCPOS_BOLD_OFF}`);
+  } else {
+    // 32-column wrap: split cleanly into Header and Breakdown
+    const partA = `FULL ORDER: ${stats.totalOrderItems} ITEMS`;
+    const partB = `(${breakdownStr})`;
+    if (partA.length <= width) {
+      lines.push(`${ESCPOS_BOLD_ON}${padCenter(partA, width)}${ESCPOS_BOLD_OFF}`);
+    } else {
+      lines.push(`${ESCPOS_BOLD_ON}${padCenter(partA.slice(0, width), width)}${ESCPOS_BOLD_OFF}`);
+    }
+    if (partB.length <= width) {
+      lines.push(`${ESCPOS_BOLD_ON}${padCenter(partB, width)}${ESCPOS_BOLD_OFF}`);
+    } else {
+      lines.push(`${ESCPOS_BOLD_ON}${padCenter(partB.slice(0, width), width)}${ESCPOS_BOLD_OFF}`);
+    }
+  }
+
+  // Format Line 2 (Bold)
+  if (line2Text.length <= width) {
+    lines.push(`${ESCPOS_BOLD_ON}${padCenter(line2Text, width)}${ESCPOS_BOLD_OFF}`);
+  } else {
+    // 34 characters on 32-col: split cleanly between ITEMS and BEFORE
+    if (line2Text === 'WAIT FOR ALL ITEMS BEFORE PACKING!') {
+      lines.push(`${ESCPOS_BOLD_ON}${padCenter('WAIT FOR ALL ITEMS', width)}${ESCPOS_BOLD_OFF}`);
+      lines.push(`${ESCPOS_BOLD_ON}${padCenter('BEFORE PACKING!', width)}${ESCPOS_BOLD_OFF}`);
+    } else {
+      const words = line2Text.split(/\s+/);
+      let cur = '';
+      for (const w of words) {
+        if (!cur) {
+          cur = w;
+        } else if ((cur + ' ' + w).length <= width) {
+          cur += ' ' + w;
+        } else {
+          lines.push(`${ESCPOS_BOLD_ON}${padCenter(cur, width)}${ESCPOS_BOLD_OFF}`);
+          cur = w;
+        }
+      }
+      if (cur) {
+        lines.push(`${ESCPOS_BOLD_ON}${padCenter(cur, width)}${ESCPOS_BOLD_OFF}`);
+      }
+    }
+  }
+
+  return lines;
+}
+
 /**
  * Strict Monospace Thermal String Formatting Helpers
  * Guarantees output NEVER exceeds `width` characters so RawBT never wraps mid-line.
@@ -136,6 +264,69 @@ export const padLine = padLeftRight;
 
 export function divider(char = '-', width = ROLL_WIDTH): string {
   return char.repeat(width).slice(0, width);
+}
+
+/**
+ * Formats Customer details and Time stamp for KOT slips.
+ * Handles single or multi-line layouts gracefully across 48-col (80mm) and 32-col (58mm).
+ * - name & phone: "Customer : {name} ({phone})"
+ * - only name: "Customer : {name}"
+ * - only phone: "Customer : ({phone})"
+ * - neither: "Customer : Walk-in"
+ * Guarantees output lines never exceed `width` characters, preventing line overflow in RawBT.
+ */
+export function formatKotCustomerAndTimeLines(
+  order: Order,
+  timePart: string,
+  width = ROLL_WIDTH
+): string[] {
+  const name = order.customerName?.trim();
+  const phone = order.customerPhone?.trim();
+  let customerPart = 'Customer : Walk-in';
+  if (name && phone) {
+    customerPart = `Customer : ${name} (${phone})`;
+  } else if (name) {
+    customerPart = `Customer : ${name}`;
+  } else if (phone) {
+    customerPart = `Customer : (${phone})`;
+  }
+
+  // 1. Single-line fast path if both fit with at least 1 separating space
+  if (customerPart.length + 1 + timePart.length <= width) {
+    return [padLeftRight(customerPart, timePart, width)];
+  }
+
+  // 2. Multi-line wrapping: wrap customerPart cleanly
+  const result: string[] = [];
+  const words = customerPart.split(/\s+/);
+  let currentLine = '';
+
+  for (const word of words) {
+    if (!currentLine) {
+      currentLine = word;
+    } else if ((currentLine + ' ' + word).length <= width) {
+      currentLine += ' ' + word;
+    } else {
+      result.push(currentLine.slice(0, width));
+      currentLine = word;
+    }
+  }
+  if (currentLine) {
+    result.push(currentLine.slice(0, width));
+  }
+
+  // Check if timePart can fit right-aligned on the last line of wrapped customer info
+  if (result.length > 0) {
+    const lastLine = result[result.length - 1];
+    if (lastLine.length + 1 + timePart.length <= width) {
+      result[result.length - 1] = padLeftRight(lastLine, timePart, width);
+      return result;
+    }
+  }
+
+  // Otherwise right-align timePart on its own subsequent line
+  result.push(padLeftRight('', timePart, width));
+  return result;
 }
 
 /**
@@ -225,20 +416,12 @@ export function formatSingleKotSlip(
     : `Token : #${tokenNumber}  ${orderTypeDisplay}`;
   lines.push(`${ESCPOS_ALIGN_CENTER}${ESCPOS_DOUBLE_SIZE_ON}${ESCPOS_BOLD_ON}${tokenLine}${ESCPOS_BOLD_OFF}${ESCPOS_DOUBLE_SIZE_OFF}${ESCPOS_ALIGN_LEFT}`);
 
-  // 4. Single-Row Customer Name (Left) & Time (Right)
-  const customerPart =
-    order.customerName && order.customerName.trim()
-      ? `Customer : ${order.customerName.trim()}`
-      : '';
+  // 4. Customer Name / Phone & Time
   const timePart = isAddon
     ? `Time : ${timeStr} (Add-on: ${addonTime})`
     : `Time : ${timeStr}`;
-
-  if (customerPart) {
-    lines.push(padLeftRight(customerPart, timePart, width));
-  } else {
-    lines.push(timePart);
-  }
+  const customerAndTimeLines = formatKotCustomerAndTimeLines(order, timePart, width);
+  customerAndTimeLines.forEach((l) => lines.push(l));
 
   lines.push(divider('-', width));
 
@@ -298,6 +481,11 @@ export function formatSingleKotSlip(
   lines.push(divider('-', width));
   const totalStationQty = kot.items.reduce((acc, i) => acc + i.quantity, 0);
   lines.push(padCenter(`Total Station Items: ${totalStationQty}`, width));
+
+  // Multi-Station Footer (Zero-extra-paper, only when activeStationCount >= 2)
+  const multiStationFooterLines = formatMultiStationKotFooterLines(order, width);
+  multiStationFooterLines.forEach((l) => lines.push(l));
+
   lines.push(divider('=', width));
 
   return lines.join('\n');
@@ -791,17 +979,9 @@ export function formatCancelledItemKot(
   lines.push(divider('=', width));
 
   lines.push(`${ESCPOS_ALIGN_CENTER}${ESCPOS_DOUBLE_SIZE_ON}${ESCPOS_BOLD_ON}Token : #${tokenNumber}  ${orderTypeDisplay}${ESCPOS_BOLD_OFF}${ESCPOS_DOUBLE_SIZE_OFF}${ESCPOS_ALIGN_LEFT}`);
-  const customerPart =
-    order.customerName && order.customerName.trim()
-      ? `Customer : ${order.customerName.trim()}`
-      : '';
   const timePart = `Time : ${timeStr}`;
-
-  if (customerPart) {
-    lines.push(padLeftRight(customerPart, timePart, width));
-  } else {
-    lines.push(timePart);
-  }
+  const customerAndTimeLines = formatKotCustomerAndTimeLines(order, timePart, width);
+  customerAndTimeLines.forEach((l) => lines.push(l));
 
   lines.push(divider('-', width));
   lines.push(padLeftRight('QTY   ITEM', '', width).trimEnd());
@@ -863,17 +1043,9 @@ export function formatCancelledOrderKot(
   lines.push(divider('=', width));
 
   lines.push(`${ESCPOS_ALIGN_CENTER}${ESCPOS_DOUBLE_SIZE_ON}${ESCPOS_BOLD_ON}Token : #${tokenNumber}  ${orderTypeDisplay}${ESCPOS_BOLD_OFF}${ESCPOS_DOUBLE_SIZE_OFF}${ESCPOS_ALIGN_LEFT}`);
-  const customerPart =
-    order.customerName && order.customerName.trim()
-      ? `Customer : ${order.customerName.trim()}`
-      : '';
   const timePart = `Time : ${timeStr}`;
-
-  if (customerPart) {
-    lines.push(padLeftRight(customerPart, timePart, width));
-  } else {
-    lines.push(timePart);
-  }
+  const customerAndTimeLines = formatKotCustomerAndTimeLines(order, timePart, width);
+  customerAndTimeLines.forEach((l) => lines.push(l));
 
   lines.push(divider('-', width));
   lines.push(padLeftRight('QTY   ITEM', '', width).trimEnd());
