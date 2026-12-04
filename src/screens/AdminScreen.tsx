@@ -14,6 +14,7 @@ import {
   BackHandler,
   StyleProp,
   ViewStyle,
+  ActivityIndicator,
 } from 'react-native';
 import {
   Plus,
@@ -44,12 +45,18 @@ import {
   UserPlus,
   Info,
   Mail,
+  Cloud,
+  CloudUpload,
+  CloudDownload,
+  LogOut,
+  LogIn,
+  ShieldCheck,
 } from 'lucide-react-native';
 import QRCode from 'react-native-qrcode-svg';
 import * as Haptics from 'expo-haptics';
 import * as Contacts from 'expo-contacts/legacy';
 import { requireOptionalNativeModule } from 'expo';
-import { MenuItem, DateRangeOption, Order, ItemSalesSummary } from '../types';
+import { MenuItem, DateRangeOption, Order, ItemSalesSummary, GoogleBackupAccount } from '../types';
 import { BrandHeader } from '../components/BrandHeader';
 import { VegBadge } from '../components/VegBadge';
 import { TokenBadge } from '../components/TokenBadge';
@@ -100,6 +107,18 @@ import {
 } from '../services/storage';
 import { KojiConfirmModal, KojiConfirmModalProps } from '../components/KojiConfirmModal';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
+import {
+  signInWithGoogleForBackup,
+  signOutGoogleBackup,
+  backupToGoogleDrive,
+  checkGoogleDriveBackupMetadata,
+  restoreFromGoogleDrive,
+  getGoogleBackupAccount,
+  getLastCloudBackupAt,
+  getAutoBackupEnabled,
+  setAutoBackupEnabled,
+  formatBackupTimestamp,
+} from '../services/googleDriveBackupService';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 
 const STANDARD_CATEGORIES = [
@@ -118,10 +137,12 @@ type AdminView =
   | 'all_orders'
   | 'upi_setup'
   | 'printer_settings'
-  | 'notification_settings';
+  | 'notification_settings'
+  | 'google_backup';
 
 interface AdminScreenProps {
   onMenuChanged?: () => void;
+  onOrdersRestored?: () => void;
 }
 
 interface HistoryOrderCardProps {
@@ -287,7 +308,10 @@ const HistoryOrderCard = React.memo<HistoryOrderCardProps>(
 );
 HistoryOrderCard.displayName = 'HistoryOrderCard';
 
-export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
+export const AdminScreen: React.FC<AdminScreenProps> = ({
+  onMenuChanged,
+  onOrdersRestored,
+}) => {
   const { isTablet } = useResponsiveLayout();
   const [currentView, setCurrentView] = useState<AdminView>('hub');
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
@@ -411,6 +435,15 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
 
   // Notification Channel Settings State
   const [notifyChannel, setNotifyChannel] = useState<NotificationChannel>('whatsapp_business');
+
+  // Google Drive Cloud Backup & Restore State
+  const [googleAccount, setGoogleAccount] = useState<GoogleBackupAccount | null>(null);
+  const [lastCloudBackupAt, setLastCloudBackupAt] = useState<string | null>(null);
+  const [autoBackupEnabled, setAutoBackupEnabledState] = useState<boolean>(true);
+  const [isConnectingGoogle, setIsConnectingGoogle] = useState<boolean>(false);
+  const [isBackingUpCloud, setIsBackingUpCloud] = useState<boolean>(false);
+  const [isCheckingRestore, setIsCheckingRestore] = useState<boolean>(false);
+
   const [confirmModal, setConfirmModal] = useState<KojiConfirmModalProps | null>(null);
 
   useEffect(() => {
@@ -434,25 +467,46 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
       getHolidaySentPhones(todayKey),
       getContactSyncAccount(),
       getAvailableContactContainers(false),
+      getGoogleBackupAccount(),
+      getLastCloudBackupAt(),
+      getAutoBackupEnabled(),
     ])
-      .then(([items, allOrders, upiCfg, pWidth, autoPrint, nChannel, sentPhones, savedAccount, containers]) => {
-        if (isMounted) {
-          setMenuItems(items);
-          setOrders(allOrders);
-          setUpiId(upiCfg.upiId || '');
-          setMerchantName(upiCfg.merchantName || 'Kōji');
-          setPaperWidth(pWidth);
-          setAutoPrintKot(autoPrint);
-          setNotifyChannel(nChannel);
-          setSentHolidayPhones(sentPhones);
-          if (savedAccount) {
-            setSyncAccount(savedAccount);
-          }
-          if (containers && containers.length > 0) {
-            setAvailableContainers(containers);
+      .then(
+        ([
+          items,
+          allOrders,
+          upiCfg,
+          pWidth,
+          autoPrint,
+          nChannel,
+          sentPhones,
+          savedAccount,
+          containers,
+          gAccount,
+          lastBackup,
+          autoBackup,
+        ]) => {
+          if (isMounted) {
+            setMenuItems(items);
+            setOrders(allOrders);
+            setUpiId(upiCfg.upiId || '');
+            setMerchantName(upiCfg.merchantName || 'Kōji');
+            setPaperWidth(pWidth);
+            setAutoPrintKot(autoPrint);
+            setNotifyChannel(nChannel);
+            setSentHolidayPhones(sentPhones);
+            setGoogleAccount(gAccount);
+            setLastCloudBackupAt(lastBackup);
+            setAutoBackupEnabledState(autoBackup);
+            if (savedAccount) {
+              setSyncAccount(savedAccount);
+            }
+            if (containers && containers.length > 0) {
+              setAvailableContainers(containers);
+            }
           }
         }
-      })
+      )
       .catch(() => { });
 
     return () => {
@@ -608,6 +662,261 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
       onPrimaryPress: () => setConfirmModal(null),
       onClose: () => setConfirmModal(null),
     });
+  };
+
+  // Google Drive Cloud Backup & Auto-Restore Handlers
+  const reloadAllLocalAdminData = useCallback(async () => {
+    try {
+      const [
+        items,
+        allOrders,
+        upiCfg,
+        pWidth,
+        autoPrint,
+        nChannel,
+        lastBackup,
+        autoBackup,
+      ] = await Promise.all([
+        getMenuItems(),
+        getOrders(),
+        getUpiConfig(),
+        getPaperWidthPreference(),
+        getAutoPrintPreference(),
+        getNotificationChannelPreference(),
+        getLastCloudBackupAt(),
+        getAutoBackupEnabled(),
+      ]);
+      setMenuItems(items);
+      setOrders(allOrders);
+      setUpiId(upiCfg.upiId || '');
+      setMerchantName(upiCfg.merchantName || 'Kōji');
+      setPaperWidth(pWidth);
+      setAutoPrintKot(autoPrint);
+      setNotifyChannel(nChannel);
+      setLastCloudBackupAt(lastBackup);
+      setAutoBackupEnabledState(autoBackup);
+    } catch { }
+  }, []);
+
+  const handleConnectGoogleBackup = async () => {
+    if (isConnectingGoogle) return;
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch { }
+
+    setIsConnectingGoogle(true);
+    try {
+      const account = await signInWithGoogleForBackup();
+      setGoogleAccount(account);
+      setConfirmModal({
+        visible: true,
+        variant: 'forest',
+        badgeLabel: 'Google Connected',
+        title: 'Google Account Linked',
+        message: `Connected ${account.email} for private Kōji POS cloud backups in Google Drive App-Data.`,
+        primaryLabel: 'OK',
+        cancelLabel: '',
+        onPrimaryPress: () => setConfirmModal(null),
+        onClose: () => setConfirmModal(null),
+      });
+    } catch (err: any) {
+      setConfirmModal({
+        visible: true,
+        variant: 'amber',
+        badgeLabel: 'Sign-In Notice',
+        title: 'Could Not Connect Google',
+        message: err?.message || 'Unable to sign in with Google right now.',
+        primaryLabel: 'OK',
+        cancelLabel: '',
+        onPrimaryPress: () => setConfirmModal(null),
+        onClose: () => setConfirmModal(null),
+      });
+    } finally {
+      setIsConnectingGoogle(false);
+    }
+  };
+
+  const handleDisconnectGoogleBackup = () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch { }
+    setConfirmModal({
+      visible: true,
+      variant: 'amber',
+      badgeLabel: 'Disconnect Google',
+      title: 'Disconnect Google Account?',
+      message: `Disconnecting ${googleAccount?.email || 'this Google account'} will pause automatic cloud backups until you reconnect. Existing local and Drive data will not be deleted.`,
+      primaryLabel: 'Disconnect',
+      cancelLabel: 'Keep Connected',
+      onPrimaryPress: async () => {
+        setConfirmModal(null);
+        await signOutGoogleBackup();
+        setGoogleAccount(null);
+      },
+      onClose: () => setConfirmModal(null),
+    });
+  };
+
+  const handleToggleAutoBackup = async () => {
+    try {
+      Haptics.selectionAsync();
+    } catch { }
+    const nextVal = !autoBackupEnabled;
+    setAutoBackupEnabledState(nextVal);
+    await setAutoBackupEnabled(nextVal);
+  };
+
+  const handleBackupNow = async () => {
+    if (isBackingUpCloud) return;
+    if (!googleAccount) {
+      await handleConnectGoogleBackup();
+      return;
+    }
+
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    } catch { }
+
+    setIsBackingUpCloud(true);
+    try {
+      const snapshot = await backupToGoogleDrive(false);
+      if (snapshot) {
+        setLastCloudBackupAt(snapshot.exportedAt);
+        setConfirmModal({
+          visible: true,
+          variant: 'forest',
+          badgeLabel: 'Backup Complete',
+          title: 'Cloud Backup Saved! 🎉',
+          message: 'Your orders, menu items, and POS settings are safely backed up to Google Drive.',
+          highlightText: `${snapshot.stats.orderCount} Orders • ${snapshot.stats.menuCount} Dishes • ${formatBackupTimestamp(snapshot.exportedAt)}`,
+          primaryLabel: 'Done',
+          cancelLabel: '',
+          onPrimaryPress: () => setConfirmModal(null),
+          onClose: () => setConfirmModal(null),
+        });
+      }
+    } catch (err: any) {
+      setConfirmModal({
+        visible: true,
+        variant: 'amber',
+        badgeLabel: 'Backup Failed',
+        title: 'Cloud Backup Failed',
+        message: err?.message || 'Could not upload backup to Google Drive. Check your internet connection and try again.',
+        primaryLabel: 'OK',
+        cancelLabel: '',
+        onPrimaryPress: () => setConfirmModal(null),
+        onClose: () => setConfirmModal(null),
+      });
+    } finally {
+      setIsBackingUpCloud(false);
+    }
+  };
+
+  const handleCheckAndRestoreBackup = async () => {
+    if (isCheckingRestore) return;
+    if (!googleAccount) {
+      setConfirmModal({
+        visible: true,
+        variant: 'amber',
+        badgeLabel: 'Sign In Required',
+        title: 'Connect Google Account First',
+        message: 'Please connect the Kōji Gmail account to check for saved Google Drive backups.',
+        primaryLabel: 'Connect Google',
+        cancelLabel: 'Cancel',
+        onPrimaryPress: async () => {
+          setConfirmModal(null);
+          await handleConnectGoogleBackup();
+        },
+        onClose: () => setConfirmModal(null),
+      });
+      return;
+    }
+
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch { }
+
+    setIsCheckingRestore(true);
+    try {
+      const metadata = await checkGoogleDriveBackupMetadata();
+      if (!metadata) {
+        setConfirmModal({
+          visible: true,
+          variant: 'amber',
+          badgeLabel: 'No Backup Found',
+          title: 'No Cloud Backup Available',
+          message: `No Kōji POS backup file was found in Google Drive for ${googleAccount.email}. Tap "Back Up Now" to create your first snapshot.`,
+          primaryLabel: 'OK',
+          cancelLabel: '',
+          onPrimaryPress: () => setConfirmModal(null),
+          onClose: () => setConfirmModal(null),
+        });
+        return;
+      }
+
+      const formattedDate = formatBackupTimestamp(metadata.exportedAt);
+      setConfirmModal({
+        visible: true,
+        variant: 'amber',
+        badgeLabel: 'Restore Snapshot',
+        title: 'Restore Backup from Google Drive?',
+        message: 'Restoring will overwrite all orders, menu items, UPI settings, and preferences currently stored on this device.',
+        highlightText: `${formattedDate}\n${metadata.stats.orderCount} Orders • ${metadata.stats.menuCount} Menu Items`,
+        primaryLabel: 'Yes, Restore Backup',
+        cancelLabel: 'Keep Local Data',
+        onPrimaryPress: async () => {
+          setConfirmModal(null);
+          setIsCheckingRestore(true);
+          try {
+            const restored = await restoreFromGoogleDrive();
+            await reloadAllLocalAdminData();
+            onMenuChanged?.();
+            onOrdersRestored?.();
+            setConfirmModal({
+              visible: true,
+              variant: 'forest',
+              badgeLabel: 'Restore Complete',
+              title: 'Data Restored! 🎉',
+              message: 'All orders, menu dishes, and POS settings from Google Drive have been restored to this device.',
+              highlightText: `${restored.orderCount} Orders • ${restored.menuCount} Menu Items • ${formatBackupTimestamp(restored.exportedAt)}`,
+              primaryLabel: 'Awesome',
+              cancelLabel: '',
+              onPrimaryPress: () => setConfirmModal(null),
+              onClose: () => setConfirmModal(null),
+            });
+          } catch (restoreErr: any) {
+            setConfirmModal({
+              visible: true,
+              variant: 'danger',
+              badgeLabel: 'Restore Failed',
+              title: 'Could Not Restore Backup',
+              message: restoreErr?.message || 'An unexpected error occurred while restoring data.',
+              primaryLabel: 'OK',
+              cancelLabel: '',
+              onPrimaryPress: () => setConfirmModal(null),
+              onClose: () => setConfirmModal(null),
+            });
+          } finally {
+            setIsCheckingRestore(false);
+          }
+        },
+        onClose: () => setConfirmModal(null),
+      });
+    } catch (err: any) {
+      setConfirmModal({
+        visible: true,
+        variant: 'amber',
+        badgeLabel: 'Check Failed',
+        title: 'Could Not Check Backup',
+        message: err?.message || 'Failed to inspect Google Drive backup. Verify internet connectivity and try again.',
+        primaryLabel: 'OK',
+        cancelLabel: '',
+        onPrimaryPress: () => setConfirmModal(null),
+        onClose: () => setConfirmModal(null),
+      });
+    } finally {
+      setIsCheckingRestore(false);
+    }
   };
 
   // Unified Dish Modal Openers & Handlers
@@ -1411,7 +1720,9 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                         ? 'UPI & QR Setup'
                         : currentView === 'printer_settings'
                           ? 'Printer Settings'
-                          : 'Notification Settings'}
+                          : currentView === 'google_backup'
+                            ? 'Google Backup'
+                            : 'Notification Settings'}
           </Text>
         </View>
       )}
@@ -1643,6 +1954,52 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                             : notifyChannel === 'whatsapp'
                               ? 'Standard WhatsApp'
                               : 'SMS (Offline Text Messaging)'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  </TouchableOpacity>
+
+                  {/* Feature Tile 9: Google Backup */}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => navigateTo('google_backup')}
+                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                  >
+                    <View style={styles.cardLeftContent}>
+                      <View style={styles.cardIconBadge}>
+                        <Cloud size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      </View>
+
+                      <View style={styles.cardTextGroup}>
+                        <View style={styles.hubBackupTitleRow}>
+                          <Text style={styles.cardMainTitle}>Google Backup</Text>
+                          <View
+                            style={[
+                              styles.hubBackupStatusBadge,
+                              googleAccount
+                                ? styles.hubBackupStatusConnected
+                                : styles.hubBackupStatusDisconnected,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.hubBackupStatusText,
+                                googleAccount
+                                  ? styles.hubBackupStatusTextConnected
+                                  : styles.hubBackupStatusTextDisconnected,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {googleAccount ? 'Connected' : 'Not Connected'}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.cardSubtitle} numberOfLines={1}>
+                          {googleAccount
+                            ? googleAccount.email
+                            : 'Auto-backup & restore via Google Drive'}
                         </Text>
                       </View>
                     </View>
@@ -2685,6 +3042,175 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ onMenuChanged }) => {
                       </Text>
                     </View>
                   </View>
+                </View>
+              </View>
+            )}
+
+            {/* ========================================================= */}
+            {/* VIEW 8: GOOGLE BACKUP & RESTORE SUB-SCREEN                */}
+            {/* ========================================================= */}
+            {currentView === 'google_backup' && (
+              <View style={[styles.subviewCardContainer, isTablet && styles.tabletConstrainedContainer, { gap: SPACING.md }]}>
+                {/* 1. Account Card */}
+                <View style={styles.upiConfigCard}>
+                  <View style={styles.upiCardHeader}>
+                    {googleAccount?.photo ? (
+                      <Image
+                        source={{ uri: googleAccount.photo }}
+                        style={styles.googleAvatarImage}
+                      />
+                    ) : (
+                      <View style={styles.cardIconBadge}>
+                        {googleAccount ? (
+                          <Text style={styles.googleAvatarInitials}>
+                            {(googleAccount.name || googleAccount.email).charAt(0).toUpperCase()}
+                          </Text>
+                        ) : (
+                          <Cloud size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                        )}
+                      </View>
+                    )}
+
+                    <View style={styles.upiCardHeaderTextGroup}>
+                      <Text style={styles.cardMainTitle}>
+                        {googleAccount
+                          ? googleAccount.name || 'Google Drive Connected'
+                          : 'Google Account Not Linked'}
+                      </Text>
+                      <Text style={styles.cardSubtitle} numberOfLines={1}>
+                        {googleAccount
+                          ? googleAccount.email
+                          : 'Sign in with your Kōji Gmail to enable encrypted Drive App-Data backups'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Last Backup Timestamp Banner */}
+                  <View style={styles.backupMetaBox}>
+                    <View style={styles.backupMetaRow}>
+                      <Clock size={14} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      <Text style={styles.backupMetaLabel}>Last Cloud Backup:</Text>
+                      <Text style={styles.backupMetaValue}>
+                        {formatBackupTimestamp(lastCloudBackupAt)}
+                      </Text>
+                    </View>
+                    <View style={styles.backupMetaRow}>
+                      <ShieldCheck size={14} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      <Text style={styles.backupMetaSubtext}>
+                        Stored privately inside Google Drive App-Data folder (hidden from regular Drive files).
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Connect / Disconnect Action */}
+                  {googleAccount ? (
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={handleDisconnectGoogleBackup}
+                      style={styles.googleDisconnectBtn}
+                    >
+                      <LogOut size={15} color={COLORS.danger} strokeWidth={2.2} />
+                      <Text style={styles.googleDisconnectBtnText}>Disconnect Google Account</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={handleConnectGoogleBackup}
+                      disabled={isConnectingGoogle}
+                      style={[
+                        styles.upiSaveBtn,
+                        isConnectingGoogle && styles.btnDisabled,
+                      ]}
+                    >
+                      {isConnectingGoogle ? (
+                        <ActivityIndicator size="small" color={COLORS.cream} />
+                      ) : (
+                        <LogIn size={16} color={COLORS.cream} strokeWidth={2.4} />
+                      )}
+                      <Text style={styles.upiSaveBtnText}>
+                        {isConnectingGoogle ? 'Connecting...' : 'Connect Google Account'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {/* 2. Backup Controls Card */}
+                <View style={styles.upiConfigCard}>
+                  <Text style={styles.printerSectionLabel}>CLOUD BACKUP CONTROLS</Text>
+
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={handleBackupNow}
+                    disabled={isBackingUpCloud || !googleAccount}
+                    style={[
+                      styles.backupPrimaryBtn,
+                      (isBackingUpCloud || !googleAccount) && styles.btnDisabled,
+                    ]}
+                  >
+                    {isBackingUpCloud ? (
+                      <ActivityIndicator size="small" color={COLORS.cream} />
+                    ) : (
+                      <CloudUpload size={18} color={COLORS.cream} strokeWidth={2.4} />
+                    )}
+                    <Text style={styles.backupPrimaryBtnText}>
+                      {isBackingUpCloud ? 'Backing Up to Google Drive...' : 'Back Up Now'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {/* Auto Daily Backup Toggle */}
+                  <View style={styles.autoPrintRow}>
+                    <View style={styles.autoPrintTextGroup}>
+                      <Text style={styles.autoPrintTitle}>Auto Daily Backup</Text>
+                      <Text style={styles.autoPrintSubtitle}>
+                        Kōji automatically backs up once per day (&gt;12h) in the background when online.
+                      </Text>
+                    </View>
+
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={handleToggleAutoBackup}
+                      style={[
+                        styles.autoPrintToggleTrack,
+                        autoBackupEnabled && styles.autoPrintToggleTrackActive,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.autoPrintToggleThumb,
+                          autoBackupEnabled && styles.autoPrintToggleThumbActive,
+                        ]}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* 3. Restore Section Card */}
+                <View style={styles.upiConfigCard}>
+                  <Text style={styles.printerSectionLabel}>RESTORE &amp; DEVICE SWITCH</Text>
+                  <Text style={styles.printerSectionSub}>
+                    Inspect the latest snapshot saved in Google Drive (`koji_pos_backup_v1.json`) and restore orders, menu items, and settings onto this device.
+                  </Text>
+
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={handleCheckAndRestoreBackup}
+                    disabled={isCheckingRestore}
+                    style={[
+                      styles.restoreSecondaryBtn,
+                      isCheckingRestore && styles.btnDisabled,
+                    ]}
+                  >
+                    {isCheckingRestore ? (
+                      <ActivityIndicator size="small" color={COLORS.forestGreen} />
+                    ) : (
+                      <CloudDownload size={18} color={COLORS.forestGreen} strokeWidth={2.4} />
+                    )}
+                    <Text style={styles.restoreSecondaryBtnText}>
+                      {isCheckingRestore
+                        ? 'Checking Google Drive...'
+                        : 'Check & Restore from Google Drive'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             )}
@@ -5085,6 +5611,133 @@ const styles = StyleSheet.create({
   customerSendBtnTextSent: {
     fontSize: 11,
     color: COLORS.forest,
+    ...FONTS.bold,
+  },
+  // Google Backup & Restore Styles
+  hubBackupTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  hubBackupStatusBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  hubBackupStatusConnected: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  hubBackupStatusDisconnected: {
+    backgroundColor: COLORS.canvas,
+    borderColor: COLORS.border,
+  },
+  hubBackupStatusText: {
+    fontSize: 9.5,
+    ...FONTS.bold,
+  },
+  hubBackupStatusTextConnected: {
+    color: '#065F46',
+  },
+  hubBackupStatusTextDisconnected: {
+    color: COLORS.slate,
+  },
+  googleAvatarImage: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: COLORS.forestGreen,
+  },
+  googleAvatarInitials: {
+    fontSize: 18,
+    color: COLORS.forestGreen,
+    ...FONTS.heavy,
+  },
+  backupMetaBox: {
+    backgroundColor: COLORS.canvas,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: 12,
+    gap: 6,
+  },
+  backupMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  backupMetaLabel: {
+    fontSize: 12,
+    color: COLORS.slate,
+    ...FONTS.semibold,
+  },
+  backupMetaValue: {
+    fontSize: 12.5,
+    color: COLORS.forest,
+    ...FONTS.heavy,
+  },
+  backupMetaSubtext: {
+    flex: 1,
+    fontSize: 11,
+    color: COLORS.natural,
+    ...FONTS.regular,
+    lineHeight: 15,
+  },
+  googleDisconnectBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: COLORS.dangerTint,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    marginTop: 2,
+  },
+  googleDisconnectBtnText: {
+    fontSize: 13,
+    color: COLORS.danger,
+    ...FONTS.bold,
+  },
+  backupPrimaryBtn: {
+    backgroundColor: COLORS.forestGreen,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 46,
+    borderRadius: 12,
+    shadowColor: COLORS.forestGreen,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  backupPrimaryBtnText: {
+    fontSize: 14,
+    color: COLORS.cream,
+    ...FONTS.heavy,
+  },
+  restoreSecondaryBtn: {
+    backgroundColor: COLORS.white,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: COLORS.forestGreen,
+    marginTop: 4,
+  },
+  restoreSecondaryBtnText: {
+    fontSize: 13.5,
+    color: COLORS.forestGreen,
     ...FONTS.bold,
   },
 });

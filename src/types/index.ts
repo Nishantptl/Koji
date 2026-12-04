@@ -193,3 +193,35 @@ export interface KitchenWaitOptions {
   ordersOverride?: Order[];
   menuItemsOverride?: MenuItem[];
 }
+
+export interface GoogleBackupAccount {
+  email: string;
+  name?: string;
+  photo?: string;
+}
+
+export interface KojiCloudBackupStats {
+  orderCount: number;
+  menuCount: number;
+}
+
+export interface KojiCloudBackupPayload {
+  version: number;
+  exportedAt: string;
+  deviceLabel: string;
+  stats: KojiCloudBackupStats;
+  data: Record<string, string>;
+}
+
+export interface GoogleDriveBackupMetadata {
+  fileId: string;
+  exportedAt: string;
+  deviceLabel?: string;
+  stats: KojiCloudBackupStats;
+}
+
+export interface RestoreBackupResult {
+  orderCount: number;
+  menuCount: number;
+  exportedAt: string;
+}

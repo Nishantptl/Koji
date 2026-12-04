@@ -2,7 +2,7 @@
   "expo": {
     "name": "Kōji",
     "slug": "koji",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "light",
@@ -16,7 +16,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.niishhh.kojipos",
-      "versionCode": 5,
+      "versionCode": 7,
       "permissions": [
         "READ_CONTACTS",
         "WRITE_CONTACTS",
@@ -35,7 +35,8 @@
         {
           "contactsPermission": "Allow Kōji to access your contacts to sync customer phone numbers."
         }
-      ]
+      ],
+      "@react-native-google-signin/google-signin"
     ],
     "extra": {
       "eas": {
