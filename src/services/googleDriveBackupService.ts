@@ -2,9 +2,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   GoogleSignin,
-  isCancelledResponse,
   isErrorWithCode,
-  isSuccessResponse,
   statusCodes,
 } from '@react-native-google-signin/google-signin';
 import {
@@ -22,8 +20,14 @@ export const RESTORE_PROMPT_DISMISSED_KEY = '@koji_restore_prompt_dismissed';
 const GOOGLE_WEB_CLIENT_ID =
   '927187244329-foo4oorreb665ejbmk9tl15l69o0e818.apps.googleusercontent.com';
 const DRIVE_APP_DATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+const CONTACTS_SCOPE = 'https://www.googleapis.com/auth/contacts';
+const REQUIRED_GOOGLE_SCOPES = [DRIVE_APP_DATA_SCOPE, CONTACTS_SCOPE];
 const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files';
+const PEOPLE_CONNECTIONS_URL =
+  'https://people.googleapis.com/v1/people/me/connections';
+const PEOPLE_CREATE_CONTACT_URL =
+  'https://people.googleapis.com/v1/people:createContact';
 const BACKUP_FILENAME = 'koji_pos_backup_v1.json';
 const AUTO_BACKUP_INTERVAL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
@@ -42,25 +46,32 @@ const FIXED_BACKUP_KEYS = [
 ];
 
 const HOLIDAY_SENT_PREFIX = '@koji_holiday_sent_';
+const TOKEN_TIMEOUT_MS = 15000;
+const ANDROID_ACTIVITY_SETTLE_DELAY_MS = 300;
 
 let isConfigured = false;
 let isAutoBackupRunning = false;
+let isInteractiveSignInRunning = false;
+let inFlightTokenPromise: Promise<string> | null = null;
+
+const delay = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 function ensureGoogleSigninConfigured(): void {
   if (isConfigured) return;
   GoogleSignin.configure({
     webClientId: GOOGLE_WEB_CLIENT_ID,
-    scopes: [DRIVE_APP_DATA_SCOPE],
+    scopes: REQUIRED_GOOGLE_SCOPES,
     offlineAccess: false,
   });
   isConfigured = true;
 }
 
-// Configure eagerly at module load when running in a native runtime
+// Configure eagerly at module initialization
 try {
   ensureGoogleSigninConfigured();
 } catch {
-  // Will configure lazily on explicit invocation
+  // Will retry lazily if native module initializes asynchronously
 }
 
 /**
@@ -83,6 +94,8 @@ export async function getGoogleBackupAccount(): Promise<GoogleBackupAccount | nu
     return null;
   }
 }
+
+export const getConnectedGoogleAccount = getGoogleBackupAccount;
 
 export async function getLastCloudBackupAt(): Promise<string | null> {
   try {
@@ -182,44 +195,59 @@ function mapGoogleSignInError(err: unknown): Error {
  */
 export async function signInWithGoogleForBackup(): Promise<GoogleBackupAccount> {
   ensureGoogleSigninConfigured();
+  isInteractiveSignInRunning = true;
 
   try {
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
     const response = await GoogleSignin.signIn();
 
-    if (!isSuccessResponse(response)) {
-      throw new Error('Google Sign-In was cancelled.');
+    if ((response as any)?.type === 'cancelled') {
+      throw new Error('Google sign-in was cancelled.');
     }
 
-    let userData = response.data;
-    const hasScope = Array.isArray(userData.scopes)
-      ? userData.scopes.includes(DRIVE_APP_DATA_SCOPE)
-      : false;
+    let user = (response as any)?.data?.user ?? (response as any)?.user;
+    if (!user?.email) {
+      throw new Error('Could not read Google account details.');
+    }
 
-    if (!hasScope) {
+    const grantedScopes: unknown =
+      (response as any)?.data?.scopes ?? (response as any)?.scopes;
+    const missingScopes = REQUIRED_GOOGLE_SCOPES.filter(
+      (scope) => !Array.isArray(grantedScopes) || !grantedScopes.includes(scope)
+    );
+
+    if (missingScopes.length > 0) {
       const scopeRes = await GoogleSignin.addScopes({
-        scopes: [DRIVE_APP_DATA_SCOPE],
+        scopes: missingScopes,
       });
-      if (scopeRes && isCancelledResponse(scopeRes)) {
+      if ((scopeRes as any)?.type === 'cancelled') {
         throw new Error(
-          'Google Drive App-Data permission is required to store Kōji backups.'
+          'Google Drive App-Data and Contacts permissions are required for Kōji backup & sync.'
         );
       }
-      if (scopeRes && isSuccessResponse(scopeRes)) {
-        userData = scopeRes.data;
+      const updatedUser =
+        (scopeRes as any)?.data?.user ?? (scopeRes as any)?.user;
+      if (updatedUser?.email) {
+        user = updatedUser;
       }
+    }
+
+    if (!user?.email) {
+      throw new Error('Could not read Google account details.');
     }
 
     const account: GoogleBackupAccount = {
-      email: userData.user.email,
-      name: userData.user.name || undefined,
-      photo: userData.user.photo || undefined,
+      email: user.email,
+      name: user.name || undefined,
+      photo: user.photo || undefined,
     };
 
     await AsyncStorage.setItem(GOOGLE_BACKUP_ACCOUNT_KEY, JSON.stringify(account));
     return account;
   } catch (err) {
     throw mapGoogleSignInError(err);
+  } finally {
+    isInteractiveSignInRunning = false;
   }
 }
 
@@ -295,29 +323,90 @@ export async function exportFullBackupSnapshot(): Promise<KojiCloudBackupPayload
   };
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMsg: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(timeoutMsg)), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  });
+}
+
 /**
- * Obtains a valid OAuth2 access token from GoogleSignin, refreshing silently if needed.
+ * Single-flight mutex around `GoogleSignin.getTokens()` with a 15s timeout
+ * so concurrent callers never collide with `"previous promise did not settle and was overwritten"`.
  */
-async function getDriveAccessToken(): Promise<string> {
+export async function getValidAccessToken(forceRefresh = false): Promise<string> {
   ensureGoogleSigninConfigured();
 
-  let currentUser = GoogleSignin.getCurrentUser();
-  if (!currentUser) {
-    const silentRes = await GoogleSignin.signInSilently();
-    if (silentRes.type === 'success') {
-      currentUser = silentRes.data;
+  if (inFlightTokenPromise) {
+    return inFlightTokenPromise;
+  }
+
+  inFlightTokenPromise = (async () => {
+    let currentUser = GoogleSignin.getCurrentUser();
+    if (!currentUser) {
+      try {
+        const silentRes = await withTimeout(
+          GoogleSignin.signInSilently(),
+          TOKEN_TIMEOUT_MS,
+          'Google session check timed out. Please try again.'
+        );
+        if ((silentRes as any)?.type === 'success') {
+          currentUser = (silentRes as any).data ?? (silentRes as any).user ?? null;
+        }
+      } catch {
+        // Proceed to getTokens check if native Play Services session exists
+      }
     }
-  }
 
-  if (!currentUser) {
-    throw new Error('Google account session expired. Please reconnect your Google account.');
-  }
+    const tokens = await withTimeout(
+      GoogleSignin.getTokens(),
+      TOKEN_TIMEOUT_MS,
+      'Timed out waiting for Google Drive access token. Please try again.'
+    );
 
-  const tokens = await GoogleSignin.getTokens();
-  if (!tokens?.accessToken) {
-    throw new Error('Could not obtain Google Drive access token.');
+    if (!tokens?.accessToken) {
+      throw new Error('Could not obtain Google Drive access token.');
+    }
+
+    if (forceRefresh) {
+      await GoogleSignin.clearCachedAccessToken(tokens.accessToken);
+      const refreshed = await withTimeout(
+        GoogleSignin.getTokens(),
+        TOKEN_TIMEOUT_MS,
+        'Timed out refreshing Google Drive access token. Please try again.'
+      );
+      if (!refreshed?.accessToken) {
+        throw new Error('Could not refresh Google Drive access token.');
+      }
+      return refreshed.accessToken;
+    }
+
+    return tokens.accessToken;
+  })();
+
+  try {
+    return await inFlightTokenPromise;
+  } finally {
+    inFlightTokenPromise = null;
   }
-  return tokens.accessToken;
+}
+
+/**
+ * Ensures a signed-in Google user exists for interactive Drive operations,
+ * calling `signInWithGoogleForBackup()` and waiting 300ms for Android Activity focus if needed.
+ */
+async function ensureInteractiveDriveSession(): Promise<string> {
+  ensureGoogleSigninConfigured();
+  if (!GoogleSignin.getCurrentUser()) {
+    await signInWithGoogleForBackup();
+    await delay(ANDROID_ACTIVITY_SETTLE_DELAY_MS);
+  }
+  return getValidAccessToken();
 }
 
 /**
@@ -325,9 +414,10 @@ async function getDriveAccessToken(): Promise<string> {
  */
 async function fetchDriveWithAuth(
   url: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  initialToken?: string
 ): Promise<Response> {
-  let token = await getDriveAccessToken();
+  let token = initialToken || (await getValidAccessToken());
   const buildHeaders = (accessToken: string) => ({
     ...(options.headers || {}),
     Authorization: `Bearer ${accessToken}`,
@@ -340,15 +430,11 @@ async function fetchDriveWithAuth(
 
   if (response.status === 401) {
     try {
-      await GoogleSignin.clearCachedAccessToken(token);
-      const refreshed = await GoogleSignin.getTokens();
-      if (refreshed?.accessToken) {
-        token = refreshed.accessToken;
-        response = await fetch(url, {
-          ...options,
-          headers: buildHeaders(token),
-        });
-      }
+      token = await getValidAccessToken(true);
+      response = await fetch(url, {
+        ...options,
+        headers: buildHeaders(token),
+      });
     } catch {
       // Return original 401 response if refresh fails
     }
@@ -363,12 +449,14 @@ interface DriveFileEntry {
   modifiedTime?: string;
 }
 
-async function findBackupFileInAppData(): Promise<DriveFileEntry | null> {
+async function findBackupFileInAppData(
+  accessToken?: string
+): Promise<DriveFileEntry | null> {
   const query = encodeURIComponent(`name='${BACKUP_FILENAME}' and trashed=false`);
   const fields = encodeURIComponent('files(id,name,modifiedTime)');
   const url = `${DRIVE_FILES_URL}?spaces=appDataFolder&q=${query}&fields=${fields}&pageSize=1`;
 
-  const res = await fetchDriveWithAuth(url, { method: 'GET' });
+  const res = await fetchDriveWithAuth(url, { method: 'GET' }, accessToken);
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
     throw new Error(
@@ -399,9 +487,12 @@ function buildMultipartBody(
   );
 }
 
-async function downloadBackupPayload(fileId: string): Promise<KojiCloudBackupPayload> {
+async function downloadBackupPayload(
+  fileId: string,
+  accessToken?: string
+): Promise<KojiCloudBackupPayload> {
   const url = `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?alt=media`;
-  const res = await fetchDriveWithAuth(url, { method: 'GET' });
+  const res = await fetchDriveWithAuth(url, { method: 'GET' }, accessToken);
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
     throw new Error(
@@ -464,8 +555,12 @@ export async function backupToGoogleDrive(
   silent = false
 ): Promise<KojiCloudBackupPayload | null> {
   try {
+    const accessToken = silent
+      ? await getValidAccessToken()
+      : await ensureInteractiveDriveSession();
+
     const snapshot = await exportFullBackupSnapshot();
-    const existingFile = await findBackupFileInAppData();
+    const existingFile = await findBackupFileInAppData(accessToken);
 
     const boundary = `koji_backup_${Date.now()}`;
     const serializedSnapshot = JSON.stringify(snapshot);
@@ -486,13 +581,17 @@ export async function backupToGoogleDrive(
       ? `${DRIVE_UPLOAD_URL}/${encodeURIComponent(existingFile.id)}?uploadType=multipart`
       : `${DRIVE_UPLOAD_URL}?uploadType=multipart`;
 
-    const res = await fetchDriveWithAuth(targetUrl, {
-      method: existingFile ? 'PATCH' : 'POST',
-      headers: {
-        'Content-Type': `multipart/related; boundary=${boundary}`,
+    const res = await fetchDriveWithAuth(
+      targetUrl,
+      {
+        method: existingFile ? 'PATCH' : 'POST',
+        headers: {
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+        body,
       },
-      body,
-    });
+      accessToken
+    );
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
@@ -518,12 +617,13 @@ export async function backupToGoogleDrive(
  * 5. Queries `appDataFolder` for `koji_pos_backup_v1.json` and returns snapshot preview metadata.
  */
 export async function checkGoogleDriveBackupMetadata(): Promise<GoogleDriveBackupMetadata | null> {
-  const file = await findBackupFileInAppData();
+  const accessToken = await ensureInteractiveDriveSession();
+  const file = await findBackupFileInAppData(accessToken);
   if (!file) {
     return null;
   }
 
-  const payload = await downloadBackupPayload(file.id);
+  const payload = await downloadBackupPayload(file.id, accessToken);
   const stats = extractStatsFromPayload(payload);
 
   return {
@@ -539,12 +639,13 @@ export async function checkGoogleDriveBackupMetadata(): Promise<GoogleDriveBacku
  * restores all stored keys to AsyncStorage via `multiSet`, and marks restore prompt dismissed.
  */
 export async function restoreFromGoogleDrive(): Promise<RestoreBackupResult> {
-  const file = await findBackupFileInAppData();
+  const accessToken = await ensureInteractiveDriveSession();
+  const file = await findBackupFileInAppData(accessToken);
   if (!file) {
     throw new Error('No Kōji POS backup was found in this Google Drive account.');
   }
 
-  const payload = await downloadBackupPayload(file.id);
+  const payload = await downloadBackupPayload(file.id, accessToken);
   if (typeof payload.version !== 'number' || !payload.data || typeof payload.data !== 'object') {
     throw new Error('Backup format is invalid and cannot be restored.');
   }
@@ -584,7 +685,7 @@ export async function restoreFromGoogleDrive(): Promise<RestoreBackupResult> {
  * and > 12 hours have elapsed since the last cloud backup (or never backed up).
  */
 export async function triggerAutoBackupIfDue(): Promise<void> {
-  if (isAutoBackupRunning) return;
+  if (isAutoBackupRunning || isInteractiveSignInRunning) return;
   isAutoBackupRunning = true;
 
   try {
@@ -616,4 +717,214 @@ export async function triggerAutoBackupIfDue(): Promise<void> {
   } finally {
     isAutoBackupRunning = false;
   }
+}
+
+export interface GoogleContactsSyncResult {
+  addedCount: number;
+  skippedCount: number;
+}
+
+function normalizePhoneForComparison(rawPhone: string): string {
+  const digits = (rawPhone || '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+async function ensureInteractiveGoogleContactsAccess(): Promise<string> {
+  ensureGoogleSigninConfigured();
+
+  if (!GoogleSignin.getCurrentUser()) {
+    await signInWithGoogleForBackup();
+    await delay(ANDROID_ACTIVITY_SETTLE_DELAY_MS);
+    return getValidAccessToken();
+  }
+
+  const currentUser = GoogleSignin.getCurrentUser();
+  const grantedScopes: unknown = (currentUser as any)?.scopes;
+  const hasContactsScope =
+    Array.isArray(grantedScopes) && grantedScopes.includes(CONTACTS_SCOPE);
+
+  if (!hasContactsScope) {
+    isInteractiveSignInRunning = true;
+    try {
+      const scopeRes = await GoogleSignin.addScopes({
+        scopes: [CONTACTS_SCOPE],
+      });
+      if ((scopeRes as any)?.type === 'cancelled') {
+        throw new Error(
+          'Google Contacts permission is required to sync customer contacts.'
+        );
+      }
+      await delay(ANDROID_ACTIVITY_SETTLE_DELAY_MS);
+      return await getValidAccessToken(true);
+    } finally {
+      isInteractiveSignInRunning = false;
+    }
+  }
+
+  return getValidAccessToken();
+}
+
+async function fetchPeopleWithAuth(
+  url: string,
+  options: RequestInit = {},
+  initialToken?: string
+): Promise<Response> {
+  let token = initialToken || (await getValidAccessToken());
+  const buildHeaders = (accessToken: string) => ({
+    ...(options.headers || {}),
+    Authorization: `Bearer ${accessToken}`,
+  });
+
+  let response = await fetch(url, {
+    ...options,
+    headers: buildHeaders(token),
+  });
+
+  if (response.status === 401) {
+    try {
+      token = await getValidAccessToken(true);
+      response = await fetch(url, {
+        ...options,
+        headers: buildHeaders(token),
+      });
+    } catch {
+      // Return original 401 response if refresh fails
+    }
+  } else if (response.status === 403) {
+    // Prompt for contacts scope once if existing session lacked it
+    isInteractiveSignInRunning = true;
+    try {
+      const scopeRes = await GoogleSignin.addScopes({
+        scopes: [CONTACTS_SCOPE],
+      });
+      if (scopeRes && (scopeRes as any).type !== 'cancelled') {
+        await delay(ANDROID_ACTIVITY_SETTLE_DELAY_MS);
+        token = await getValidAccessToken(true);
+        response = await fetch(url, {
+          ...options,
+          headers: buildHeaders(token),
+        });
+      }
+    } catch {
+      // Return original 403 response if scope request fails
+    } finally {
+      isInteractiveSignInRunning = false;
+    }
+  }
+
+  return response;
+}
+
+/**
+ * 8. Direct Google People API Contact Sync:
+ * Fetches existing contacts from the connected Gmail's Google Contacts, skips duplicates,
+ * and creates missing customer contacts directly via `people:createContact`.
+ */
+export async function syncCustomersToGoogleContacts(
+  customers: { name: string; phone: string }[]
+): Promise<GoogleContactsSyncResult> {
+  if (!customers || customers.length === 0) {
+    return { addedCount: 0, skippedCount: 0 };
+  }
+
+  let accessToken = await ensureInteractiveGoogleContactsAccess();
+
+  // 1. Fetch existing phone numbers from Google Contacts (handles pagination)
+  const existingPhonesSet = new Set<string>();
+  let nextPageToken: string | undefined;
+
+  do {
+    const pageQuery = nextPageToken
+      ? `&pageToken=${encodeURIComponent(nextPageToken)}`
+      : '';
+    const listUrl = `${PEOPLE_CONNECTIONS_URL}?personFields=names,phoneNumbers&pageSize=1000${pageQuery}`;
+    const listRes = await fetchPeopleWithAuth(listUrl, { method: 'GET' }, accessToken);
+
+    if (!listRes.ok) {
+      let apiMsg = '';
+      try {
+        const errJson = await listRes.json();
+        apiMsg = errJson?.error?.message || '';
+      } catch {
+        apiMsg = await listRes.text().catch(() => '');
+      }
+      throw new Error(
+        `Could not read Google Contacts (${listRes.status})${apiMsg ? `: ${apiMsg}` : ''}`
+      );
+    }
+
+    const listData = await listRes.json();
+    const connections = Array.isArray(listData?.connections)
+      ? listData.connections
+      : [];
+
+    for (const person of connections) {
+      if (Array.isArray(person?.phoneNumbers)) {
+        for (const p of person.phoneNumbers) {
+          const norm = normalizePhoneForComparison(p?.value || '');
+          if (norm) {
+            existingPhonesSet.add(norm);
+          }
+        }
+      }
+    }
+
+    nextPageToken =
+      typeof listData?.nextPageToken === 'string' && listData.nextPageToken
+        ? listData.nextPageToken
+        : undefined;
+  } while (nextPageToken);
+
+  // Refresh token reference if 403/401 retry occurred inside fetchPeopleWithAuth
+  accessToken = await getValidAccessToken();
+
+  // 2. Create missing customer contacts via People API
+  let addedCount = 0;
+  let skippedCount = 0;
+
+  for (const customer of customers) {
+    const normPhone = normalizePhoneForComparison(customer.phone);
+    if (!normPhone) continue;
+
+    if (existingPhonesSet.has(normPhone)) {
+      skippedCount++;
+      continue;
+    }
+
+    const createRes = await fetchPeopleWithAuth(
+      PEOPLE_CREATE_CONTACT_URL,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          names: [{ givenName: customer.name }],
+          phoneNumbers: [{ value: customer.phone, type: 'mobile' }],
+        }),
+      },
+      accessToken
+    );
+
+    if (!createRes.ok) {
+      let apiMsg = '';
+      try {
+        const errJson = await createRes.json();
+        apiMsg = errJson?.error?.message || '';
+      } catch {
+        apiMsg = await createRes.text().catch(() => '');
+      }
+      throw new Error(
+        `Failed creating Google contact for ${customer.name} (${createRes.status})${apiMsg ? `: ${apiMsg}` : ''}`
+      );
+    }
+
+    existingPhonesSet.add(normPhone);
+    addedCount++;
+  }
+
+  return {
+    addedCount,
+    skippedCount,
+  };
 }

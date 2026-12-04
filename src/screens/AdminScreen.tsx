@@ -50,11 +50,9 @@ import {
   CloudDownload,
   LogOut,
   LogIn,
-  ShieldCheck,
 } from 'lucide-react-native';
 import QRCode from 'react-native-qrcode-svg';
 import * as Haptics from 'expo-haptics';
-import * as Contacts from 'expo-contacts/legacy';
 import { requireOptionalNativeModule } from 'expo';
 import { MenuItem, DateRangeOption, Order, ItemSalesSummary, GoogleBackupAccount } from '../types';
 import { BrandHeader } from '../components/BrandHeader';
@@ -99,11 +97,6 @@ import {
   syncCustomerContactsToPhone,
   getHolidaySentPhones,
   markHolidaySentPhone,
-  ContactSyncAccount,
-  getContactSyncAccount,
-  setContactSyncAccount,
-  getAvailableContactContainers,
-  importCustomersViaVcf,
 } from '../services/storage';
 import { KojiConfirmModal, KojiConfirmModalProps } from '../components/KojiConfirmModal';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
@@ -113,7 +106,9 @@ import {
   backupToGoogleDrive,
   checkGoogleDriveBackupMetadata,
   restoreFromGoogleDrive,
+  syncCustomersToGoogleContacts,
   getGoogleBackupAccount,
+  getConnectedGoogleAccount,
   getLastCloudBackupAt,
   getAutoBackupEnabled,
   setAutoBackupEnabled,
@@ -353,23 +348,13 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
 
   // Customer Directory State
   const [customerSearch, setCustomerSearch] = useState('');
-  const [isSyncingContacts, setIsSyncingContacts] = useState(false);
-  const [isImportingVcf, setIsImportingVcf] = useState(false);
+  const [isSyncingGoogleContacts, setIsSyncingGoogleContacts] = useState(false);
+  const [isSavingPhoneContacts, setIsSavingPhoneContacts] = useState(false);
+  const [directorySyncBanner, setDirectorySyncBanner] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const [sentHolidayPhones, setSentHolidayPhones] = useState<string[]>([]);
-  const [syncAccount, setSyncAccount] = useState<ContactSyncAccount | null>(null);
-  const [availableContainers, setAvailableContainers] = useState<Contacts.Container[]>([]);
-  const [isAccountModalVisible, setIsAccountModalVisible] = useState(false);
-
-  const namedGoogleContainers = useMemo(() => {
-    return availableContainers.filter(
-      (c) =>
-        c.name &&
-        c.name.trim().length > 0 &&
-        c.name.toLowerCase() !== 'device contacts' &&
-        c.name.toLowerCase() !== 'default' &&
-        (c.name.includes('@') || c.name.toLowerCase().includes('google'))
-    );
-  }, [availableContainers]);
 
   // Dish Tally State
   const [dishTallySearch, setDishTallySearch] = useState('');
@@ -443,6 +428,10 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   const [isConnectingGoogle, setIsConnectingGoogle] = useState<boolean>(false);
   const [isBackingUpCloud, setIsBackingUpCloud] = useState<boolean>(false);
   const [isCheckingRestore, setIsCheckingRestore] = useState<boolean>(false);
+  const [backupStatusMessage, setBackupStatusMessage] = useState<{
+    type: 'info' | 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const [confirmModal, setConfirmModal] = useState<KojiConfirmModalProps | null>(null);
 
@@ -465,8 +454,6 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
       getAutoPrintPreference(),
       getNotificationChannelPreference(),
       getHolidaySentPhones(todayKey),
-      getContactSyncAccount(),
-      getAvailableContactContainers(false),
       getGoogleBackupAccount(),
       getLastCloudBackupAt(),
       getAutoBackupEnabled(),
@@ -480,8 +467,6 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
           autoPrint,
           nChannel,
           sentPhones,
-          savedAccount,
-          containers,
           gAccount,
           lastBackup,
           autoBackup,
@@ -498,12 +483,6 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             setGoogleAccount(gAccount);
             setLastCloudBackupAt(lastBackup);
             setAutoBackupEnabledState(autoBackup);
-            if (savedAccount) {
-              setSyncAccount(savedAccount);
-            }
-            if (containers && containers.length > 0) {
-              setAvailableContainers(containers);
-            }
           }
         }
       )
@@ -534,6 +513,12 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     } catch { }
     if (view === 'all_orders') {
       refreshOrders();
+    }
+    if (view === 'customer_directory') {
+      setDirectorySyncBanner(null);
+      getConnectedGoogleAccount()
+        .then((acc) => setGoogleAccount(acc))
+        .catch(() => { });
     }
     setCurrentView(view);
   };
@@ -704,10 +689,15 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch { }
 
+    setBackupStatusMessage(null);
     setIsConnectingGoogle(true);
     try {
       const account = await signInWithGoogleForBackup();
       setGoogleAccount(account);
+      setBackupStatusMessage({
+        type: 'success',
+        text: `Connected Google account: ${account.email}`,
+      });
       setConfirmModal({
         visible: true,
         variant: 'forest',
@@ -720,12 +710,17 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         onClose: () => setConfirmModal(null),
       });
     } catch (err: any) {
+      const msg = err?.message || 'Unable to sign in with Google right now.';
+      setBackupStatusMessage({
+        type: 'error',
+        text: msg,
+      });
       setConfirmModal({
         visible: true,
         variant: 'amber',
         badgeLabel: 'Sign-In Notice',
         title: 'Could Not Connect Google',
-        message: err?.message || 'Unable to sign in with Google right now.',
+        message: msg,
         primaryLabel: 'OK',
         cancelLabel: '',
         onPrimaryPress: () => setConfirmModal(null),
@@ -752,6 +747,10 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         setConfirmModal(null);
         await signOutGoogleBackup();
         setGoogleAccount(null);
+        setBackupStatusMessage({
+          type: 'info',
+          text: 'Google account disconnected.',
+        });
       },
       onClose: () => setConfirmModal(null),
     });
@@ -777,11 +776,23 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch { }
 
+    setBackupStatusMessage({
+      type: 'info',
+      text: 'Uploading POS backup to Google Drive...',
+    });
     setIsBackingUpCloud(true);
     try {
       const snapshot = await backupToGoogleDrive(false);
       if (snapshot) {
+        const refreshedAccount = await getGoogleBackupAccount();
+        if (refreshedAccount) {
+          setGoogleAccount(refreshedAccount);
+        }
         setLastCloudBackupAt(snapshot.exportedAt);
+        setBackupStatusMessage({
+          type: 'success',
+          text: `Backup saved (${snapshot.stats.orderCount} Orders • ${snapshot.stats.menuCount} Dishes • ${formatBackupTimestamp(snapshot.exportedAt)})`,
+        });
         setConfirmModal({
           visible: true,
           variant: 'forest',
@@ -796,12 +807,19 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         });
       }
     } catch (err: any) {
+      const msg =
+        err?.message ||
+        'Could not upload backup to Google Drive. Check your internet connection and try again.';
+      setBackupStatusMessage({
+        type: 'error',
+        text: msg,
+      });
       setConfirmModal({
         visible: true,
         variant: 'amber',
         badgeLabel: 'Backup Failed',
         title: 'Cloud Backup Failed',
-        message: err?.message || 'Could not upload backup to Google Drive. Check your internet connection and try again.',
+        message: msg,
         primaryLabel: 'OK',
         cancelLabel: '',
         onPrimaryPress: () => setConfirmModal(null),
@@ -812,40 +830,40 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     }
   };
 
-  const handleCheckAndRestoreBackup = async () => {
+  const handleCheckAndRestore = async () => {
     if (isCheckingRestore) return;
-    if (!googleAccount) {
-      setConfirmModal({
-        visible: true,
-        variant: 'amber',
-        badgeLabel: 'Sign In Required',
-        title: 'Connect Google Account First',
-        message: 'Please connect the Kōji Gmail account to check for saved Google Drive backups.',
-        primaryLabel: 'Connect Google',
-        cancelLabel: 'Cancel',
-        onPrimaryPress: async () => {
-          setConfirmModal(null);
-          await handleConnectGoogleBackup();
-        },
-        onClose: () => setConfirmModal(null),
-      });
-      return;
-    }
 
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch { }
 
+    setBackupStatusMessage({
+      type: 'info',
+      text: 'Checking Google Drive for saved Kōji POS backup...',
+    });
     setIsCheckingRestore(true);
+
     try {
       const metadata = await checkGoogleDriveBackupMetadata();
+      const refreshedAccount = await getGoogleBackupAccount();
+      if (refreshedAccount) {
+        setGoogleAccount(refreshedAccount);
+      }
+
+      const activeEmail = refreshedAccount?.email || googleAccount?.email || 'this Google account';
+
       if (!metadata) {
+        const noBackupMsg = `No backup file found on ${activeEmail}. Tap "Back Up Now" to create your first snapshot.`;
+        setBackupStatusMessage({
+          type: 'error',
+          text: 'No backup file found on this Google account.',
+        });
         setConfirmModal({
           visible: true,
           variant: 'amber',
           badgeLabel: 'No Backup Found',
-          title: 'No Cloud Backup Available',
-          message: `No Kōji POS backup file was found in Google Drive for ${googleAccount.email}. Tap "Back Up Now" to create your first snapshot.`,
+          title: 'No Backup File Found',
+          message: noBackupMsg,
           primaryLabel: 'OK',
           cancelLabel: '',
           onPrimaryPress: () => setConfirmModal(null),
@@ -855,6 +873,11 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
       }
 
       const formattedDate = formatBackupTimestamp(metadata.exportedAt);
+      setBackupStatusMessage({
+        type: 'info',
+        text: `Snapshot found (${metadata.stats.orderCount} Orders • ${metadata.stats.menuCount} Dishes • ${formattedDate}). Waiting for confirmation...`,
+      });
+
       setConfirmModal({
         visible: true,
         variant: 'amber',
@@ -867,35 +890,54 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         onPrimaryPress: async () => {
           setConfirmModal(null);
           setIsCheckingRestore(true);
+          setBackupStatusMessage({
+            type: 'info',
+            text: 'Downloading and restoring backup from Google Drive...',
+          });
           try {
             const restored = await restoreFromGoogleDrive();
             await reloadAllLocalAdminData();
             onMenuChanged?.();
             onOrdersRestored?.();
-            setConfirmModal({
-              visible: true,
-              variant: 'forest',
-              badgeLabel: 'Restore Complete',
-              title: 'Data Restored! 🎉',
-              message: 'All orders, menu dishes, and POS settings from Google Drive have been restored to this device.',
-              highlightText: `${restored.orderCount} Orders • ${restored.menuCount} Menu Items • ${formatBackupTimestamp(restored.exportedAt)}`,
-              primaryLabel: 'Awesome',
-              cancelLabel: '',
-              onPrimaryPress: () => setConfirmModal(null),
-              onClose: () => setConfirmModal(null),
+            const restoredSummary = `${restored.orderCount} Orders • ${restored.menuCount} Menu Items • ${formatBackupTimestamp(restored.exportedAt)}`;
+            setBackupStatusMessage({
+              type: 'success',
+              text: `Data restored successfully (${restoredSummary})`,
             });
+            setTimeout(() => {
+              setConfirmModal({
+                visible: true,
+                variant: 'forest',
+                badgeLabel: 'Restore Complete',
+                title: 'Data Restored! 🎉',
+                message: 'All orders, menu dishes, and POS settings from Google Drive have been restored to this device.',
+                highlightText: restoredSummary,
+                primaryLabel: 'Awesome',
+                cancelLabel: '',
+                onPrimaryPress: () => setConfirmModal(null),
+                onClose: () => setConfirmModal(null),
+              });
+            }, 150);
           } catch (restoreErr: any) {
-            setConfirmModal({
-              visible: true,
-              variant: 'danger',
-              badgeLabel: 'Restore Failed',
-              title: 'Could Not Restore Backup',
-              message: restoreErr?.message || 'An unexpected error occurred while restoring data.',
-              primaryLabel: 'OK',
-              cancelLabel: '',
-              onPrimaryPress: () => setConfirmModal(null),
-              onClose: () => setConfirmModal(null),
+            const restoreMsg =
+              restoreErr?.message || 'An unexpected error occurred while restoring data.';
+            setBackupStatusMessage({
+              type: 'error',
+              text: restoreMsg,
             });
+            setTimeout(() => {
+              setConfirmModal({
+                visible: true,
+                variant: 'danger',
+                badgeLabel: 'Restore Failed',
+                title: 'Could Not Restore Backup',
+                message: restoreMsg,
+                primaryLabel: 'OK',
+                cancelLabel: '',
+                onPrimaryPress: () => setConfirmModal(null),
+                onClose: () => setConfirmModal(null),
+              });
+            }, 150);
           } finally {
             setIsCheckingRestore(false);
           }
@@ -903,12 +945,19 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         onClose: () => setConfirmModal(null),
       });
     } catch (err: any) {
+      const errMsg =
+        err?.message ||
+        'Failed to inspect Google Drive backup. Verify internet connectivity and try again.';
+      setBackupStatusMessage({
+        type: 'error',
+        text: errMsg,
+      });
       setConfirmModal({
         visible: true,
         variant: 'amber',
-        badgeLabel: 'Check Failed',
+        badgeLabel: 'Restore Check Failed',
         title: 'Could Not Check Backup',
-        message: err?.message || 'Failed to inspect Google Drive backup. Verify internet connectivity and try again.',
+        message: errMsg,
         primaryLabel: 'OK',
         cancelLabel: '',
         onPrimaryPress: () => setConfirmModal(null),
@@ -1078,41 +1127,38 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     }
   };
 
-  const handleOpenAccountSelector = async () => {
+  const handleConnectGoogleFromDirectory = async () => {
+    if (isConnectingGoogle) return;
     try {
-      const containers = await getAvailableContactContainers(true);
-      setAvailableContainers(containers);
-      setIsAccountModalVisible(true);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch { }
+
+    setDirectorySyncBanner(null);
+    setIsConnectingGoogle(true);
+    try {
+      const account = await signInWithGoogleForBackup();
+      setGoogleAccount(account);
     } catch (err: any) {
+      const msg = err?.message || 'Unable to connect Google account right now.';
+      setDirectorySyncBanner({ type: 'error', text: msg });
       setConfirmModal({
         visible: true,
         variant: 'amber',
-        badgeLabel: 'Contacts Permission',
-        title: 'Permission Needed',
-        message: err?.message || 'Could not access device contact accounts. Please check permissions.',
-        primaryLabel: 'Got It',
+        badgeLabel: 'Sign-In Notice',
+        title: 'Could Not Connect Google',
+        message: msg,
+        primaryLabel: 'OK',
         cancelLabel: '',
         onPrimaryPress: () => setConfirmModal(null),
         onClose: () => setConfirmModal(null),
       });
+    } finally {
+      setIsConnectingGoogle(false);
     }
   };
 
-  const handleSelectAccount = async (container: Contacts.Container) => {
-    const account: ContactSyncAccount = {
-      containerId: container.id,
-      accountName: container.name || container.id,
-      accountType: container.type,
-    };
-    setSyncAccount(account);
-    await setContactSyncAccount(account);
-    setIsAccountModalVisible(false);
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch { }
-  };
-
-  const handleSyncPhoneContacts = async () => {
+  const handleSyncGoogleContacts = async () => {
+    if (isSyncingGoogleContacts) return;
     if (uniqueCustomers.length === 0) {
       setConfirmModal({
         visible: true,
@@ -1128,47 +1174,65 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
       return;
     }
 
+    setDirectorySyncBanner(null);
+    setIsSyncingGoogleContacts(true);
     try {
-      setIsSyncingContacts(true);
       try {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       } catch { }
 
-      const result = await syncCustomerContactsToPhone(
-        uniqueCustomers,
-        syncAccount?.containerId,
-        syncAccount?.accountName
-      );
-
-      setConfirmModal({
-        visible: true,
-        variant: 'forest',
-        badgeLabel: 'Contacts Synced',
-        title: 'Contacts Synced! 📇',
-        message: `Synced ${result.addedCount} new customer${result.addedCount === 1 ? '' : 's'} directly to Phone Contacts (${result.skippedCount} already saved). Open WhatsApp Business -> New Broadcast -> search "Koji -" to message everyone at once!`,
-        primaryLabel: 'Done',
-        cancelLabel: '',
-        onPrimaryPress: () => setConfirmModal(null),
-        onClose: () => setConfirmModal(null),
+      const payload = uniqueCustomers.map((c) => {
+        const clean10 = c.phone.replace(/\D/g, '').slice(-10);
+        const displayName =
+          c.name && c.name !== 'Guest'
+            ? `Koji - ${c.name.trim()}`
+            : `Koji - Customer ${clean10.slice(-4)}`;
+        const phone = clean10.length === 10 ? `+91${clean10}` : c.phone.trim();
+        return { name: displayName, phone };
       });
+
+      const result = await syncCustomersToGoogleContacts(payload);
+      const refreshedAccount = await getConnectedGoogleAccount();
+      if (refreshedAccount) {
+        setGoogleAccount(refreshedAccount);
+      }
+
+      const targetEmail = refreshedAccount?.email || googleAccount?.email || 'Google Contacts';
+      const summaryText = `Synced ${result.addedCount} new contact${result.addedCount === 1 ? '' : 's'} to ${targetEmail} (${result.skippedCount} already saved)`;
+
+      setDirectorySyncBanner({
+        type: 'success',
+        text: summaryText,
+      });
+
+      try {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch { }
     } catch (err: any) {
+      const msg =
+        err?.message || 'Could not sync contacts to Google Contacts. Check internet connection and permissions.';
+      setDirectorySyncBanner({
+        type: 'error',
+        text: msg,
+      });
       setConfirmModal({
         visible: true,
         variant: 'amber',
-        badgeLabel: 'Sync Failed',
-        title: 'Contacts Sync Error',
-        message: err?.message || 'Could not sync contacts to phone. You can use "Sync to Gmail (.vcf)" as a guaranteed fallback.',
-        primaryLabel: 'Got It',
+        badgeLabel: 'Google Contacts Sync',
+        title: 'Sync Failed',
+        message: msg,
+        primaryLabel: 'OK',
         cancelLabel: '',
         onPrimaryPress: () => setConfirmModal(null),
         onClose: () => setConfirmModal(null),
       });
     } finally {
-      setIsSyncingContacts(false);
+      setIsSyncingGoogleContacts(false);
     }
   };
 
-  const handleImportVcf = async () => {
+  const handleSaveToPhoneContacts = async () => {
+    if (isSavingPhoneContacts) return;
     if (uniqueCustomers.length === 0) {
       setConfirmModal({
         visible: true,
@@ -1184,27 +1248,37 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
       return;
     }
 
+    setDirectorySyncBanner(null);
+    setIsSavingPhoneContacts(true);
     try {
-      setIsImportingVcf(true);
       try {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       } catch { }
 
-      await importCustomersViaVcf(uniqueCustomers);
+      const result = await syncCustomerContactsToPhone(uniqueCustomers);
+      setDirectorySyncBanner({
+        type: 'success',
+        text: `Saved ${result.addedCount} new contact${result.addedCount === 1 ? '' : 's'} to Phone Contacts (${result.skippedCount} already saved)`,
+      });
     } catch (err: any) {
+      const msg = err?.message || 'Could not save contacts directly to phone storage.';
+      setDirectorySyncBanner({
+        type: 'error',
+        text: msg,
+      });
       setConfirmModal({
         visible: true,
         variant: 'amber',
-        badgeLabel: 'Import Failed',
-        title: 'Contacts File Error',
-        message: err?.message || 'Unable to generate or open the .vcf contacts file.',
-        primaryLabel: 'Got It',
+        badgeLabel: 'Phone Contacts',
+        title: 'Save Failed',
+        message: msg,
+        primaryLabel: 'OK',
         cancelLabel: '',
         onPrimaryPress: () => setConfirmModal(null),
         onClose: () => setConfirmModal(null),
       });
     } finally {
-      setIsImportingVcf(false);
+      setIsSavingPhoneContacts(false);
     }
   };
 
@@ -1781,7 +1855,53 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
 
 
                 <View style={isTablet ? styles.tabletHubGrid : styles.phoneHubCardsWrapper}>
-                  {/* Feature Tile 1: UPI & QR Code Setup */}
+                  {/* Feature Tile 1: Google Backup */}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => navigateTo('google_backup')}
+                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                  >
+                    <View style={styles.cardLeftContent}>
+                      <View style={styles.cardIconBadge}>
+                        <Cloud size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      </View>
+
+                      <View style={styles.cardTextGroup}>
+                        <View style={styles.hubBackupTitleRow}>
+                          <Text style={styles.cardMainTitle}>Google Backup</Text>
+                          <View
+                            style={[
+                              styles.hubBackupStatusBadge,
+                              googleAccount
+                                ? styles.hubBackupStatusConnected
+                                : styles.hubBackupStatusDisconnected,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.hubBackupStatusText,
+                                googleAccount
+                                  ? styles.hubBackupStatusTextConnected
+                                  : styles.hubBackupStatusTextDisconnected,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {googleAccount ? 'Connected' : 'Not Connected'}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.cardSubtitle} numberOfLines={1}>
+                          {googleAccount
+                            ? googleAccount.email
+                            : 'Auto-backup & restore via Google Drive'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                  </TouchableOpacity>
+
+                  {/* Feature Tile 2: UPI & QR Code Setup */}
                   <TouchableOpacity
                     activeOpacity={0.88}
                     onPress={() => navigateTo('upi_setup')}
@@ -1954,52 +2074,6 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                             : notifyChannel === 'whatsapp'
                               ? 'Standard WhatsApp'
                               : 'SMS (Offline Text Messaging)'}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
-                  </TouchableOpacity>
-
-                  {/* Feature Tile 9: Google Backup */}
-                  <TouchableOpacity
-                    activeOpacity={0.88}
-                    onPress={() => navigateTo('google_backup')}
-                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
-                  >
-                    <View style={styles.cardLeftContent}>
-                      <View style={styles.cardIconBadge}>
-                        <Cloud size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
-                      </View>
-
-                      <View style={styles.cardTextGroup}>
-                        <View style={styles.hubBackupTitleRow}>
-                          <Text style={styles.cardMainTitle}>Google Backup</Text>
-                          <View
-                            style={[
-                              styles.hubBackupStatusBadge,
-                              googleAccount
-                                ? styles.hubBackupStatusConnected
-                                : styles.hubBackupStatusDisconnected,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.hubBackupStatusText,
-                                googleAccount
-                                  ? styles.hubBackupStatusTextConnected
-                                  : styles.hubBackupStatusTextDisconnected,
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {googleAccount ? 'Connected' : 'Not Connected'}
-                            </Text>
-                          </View>
-                        </View>
-                        <Text style={styles.cardSubtitle} numberOfLines={1}>
-                          {googleAccount
-                            ? googleAccount.email
-                            : 'Auto-backup & restore via Google Drive'}
                         </Text>
                       </View>
                     </View>
@@ -2318,53 +2392,112 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                     </View>
                   </View>
 
-                  {/* Optional Sync Account Chip if named Google accounts exist */}
-                  {namedGoogleContainers.length > 0 && (
+                  {/* Connected Google Sync Target Pill or Connect Prompt */}
+                  {googleAccount ? (
                     <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={handleOpenAccountSelector}
+                      activeOpacity={0.75}
+                      onPress={() => navigateTo('google_backup')}
                       style={styles.syncAccountChip}
                     >
                       <Mail size={13} color={COLORS.forest} strokeWidth={2.2} />
                       <Text style={styles.syncAccountChipText} numberOfLines={1}>
-                        Syncing to: {syncAccount?.accountName || namedGoogleContainers[0].name}
+                        Sync Target: {googleAccount.email}
                       </Text>
                       <Text style={styles.syncAccountChangeText}>Change</Text>
                     </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={handleConnectGoogleFromDirectory}
+                      disabled={isConnectingGoogle}
+                      style={[styles.connectGooglePromptCard, isConnectingGoogle && styles.btnDisabled]}
+                    >
+                      <View style={styles.connectGooglePromptLeft}>
+                        <Cloud size={15} color={COLORS.forestGreen} strokeWidth={2.2} />
+                        <Text style={styles.connectGooglePromptText} numberOfLines={1}>
+                          {isConnectingGoogle
+                            ? 'Connecting Google Account...'
+                            : 'Connect Google Account to Sync Contacts'}
+                        </Text>
+                      </View>
+                      <Text style={styles.connectGooglePromptAction}>Connect</Text>
+                    </TouchableOpacity>
                   )}
 
-                  {/* Action Buttons: Exactly Two Equal-Width Buttons */}
-                  <View style={styles.customerHeroActionsRow}>
+                  {/* One-Tap Direct Google Contacts Sync + Compact Secondary Phone Save */}
+                  <View style={styles.customerSyncActionsCol}>
                     <TouchableOpacity
                       activeOpacity={0.85}
-                      onPress={handleSyncPhoneContacts}
-                      disabled={isSyncingContacts || uniqueCustomers.length === 0}
+                      onPress={handleSyncGoogleContacts}
+                      disabled={isSyncingGoogleContacts || uniqueCustomers.length === 0}
                       style={[
-                        styles.customerHeroPrimaryBtn,
-                        (isSyncingContacts || uniqueCustomers.length === 0) && styles.btnDisabled,
+                        styles.customerHeroPrimaryBtnFull,
+                        (isSyncingGoogleContacts || uniqueCustomers.length === 0) &&
+                          styles.btnDisabled,
                       ]}
                     >
-                      <UserPlus size={16} color={COLORS.white} strokeWidth={2.2} />
+                      {isSyncingGoogleContacts ? (
+                        <ActivityIndicator size="small" color={COLORS.white} />
+                      ) : (
+                        <UserPlus size={16} color={COLORS.white} strokeWidth={2.2} />
+                      )}
                       <Text style={styles.customerHeroPrimaryBtnText} numberOfLines={1}>
-                        {isSyncingContacts ? 'Syncing...' : 'Sync to Phone'}
+                        {isSyncingGoogleContacts
+                          ? 'Syncing to Google Contacts...'
+                          : 'Sync to Google Contacts'}
                       </Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      activeOpacity={0.85}
-                      onPress={handleImportVcf}
-                      disabled={isImportingVcf || uniqueCustomers.length === 0}
+                      activeOpacity={0.8}
+                      onPress={handleSaveToPhoneContacts}
+                      disabled={isSavingPhoneContacts || uniqueCustomers.length === 0}
                       style={[
-                        styles.customerHeroSecondaryBtn,
-                        (isImportingVcf || uniqueCustomers.length === 0) && styles.btnDisabled,
+                        styles.customerHeroSecondarySmallBtn,
+                        (isSavingPhoneContacts || uniqueCustomers.length === 0) &&
+                          styles.btnDisabled,
                       ]}
                     >
-                      <FileText size={16} color={COLORS.forest} strokeWidth={2.2} />
-                      <Text style={styles.customerHeroSecondaryBtnText} numberOfLines={1}>
-                        {isImportingVcf ? 'Opening...' : 'Sync to Gmail (.vcf)'}
+                      {isSavingPhoneContacts ? (
+                        <ActivityIndicator size="small" color={COLORS.forest} />
+                      ) : (
+                        <Smartphone size={14} color={COLORS.forest} strokeWidth={2.2} />
+                      )}
+                      <Text style={styles.customerHeroSecondarySmallBtnText} numberOfLines={1}>
+                        {isSavingPhoneContacts
+                          ? 'Saving to Phone...'
+                          : 'Save to Phone Contacts'}
                       </Text>
                     </TouchableOpacity>
                   </View>
+
+                  {directorySyncBanner && (
+                    <View
+                      style={[
+                        styles.backupStatusBanner,
+                        directorySyncBanner.type === 'error'
+                          ? styles.backupStatusBannerError
+                          : styles.backupStatusBannerSuccess,
+                        { marginTop: 0 },
+                      ]}
+                    >
+                      {directorySyncBanner.type === 'error' ? (
+                        <AlertCircle size={15} color={COLORS.danger} strokeWidth={2.2} />
+                      ) : (
+                        <CheckCircle2 size={15} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      )}
+                      <Text
+                        style={[
+                          styles.backupStatusBannerText,
+                          directorySyncBanner.type === 'error'
+                            ? styles.backupStatusTextError
+                            : styles.backupStatusTextSuccess,
+                        ]}
+                      >
+                        {directorySyncBanner.text}
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
                 {/* Search Bar */}
@@ -3050,9 +3183,9 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             {/* VIEW 8: GOOGLE BACKUP & RESTORE SUB-SCREEN                */}
             {/* ========================================================= */}
             {currentView === 'google_backup' && (
-              <View style={[styles.subviewCardContainer, isTablet && styles.tabletConstrainedContainer, { gap: SPACING.md }]}>
-                {/* 1. Account Card */}
-                <View style={styles.upiConfigCard}>
+              <View style={[styles.subviewCardContainer, isTablet && styles.tabletConstrainedContainer, styles.googleBackupWrapper]}>
+                {/* 1. Compact Account Card */}
+                <View style={styles.googleBackupCard}>
                   <View style={styles.upiCardHeader}>
                     {googleAccount?.photo ? (
                       <Image
@@ -3072,37 +3205,25 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                     )}
 
                     <View style={styles.upiCardHeaderTextGroup}>
-                      <Text style={styles.cardMainTitle}>
+                      <Text style={styles.cardMainTitle} numberOfLines={1}>
                         {googleAccount
-                          ? googleAccount.name || 'Google Drive Connected'
+                          ? googleAccount.name || 'Google Account'
                           : 'Google Account Not Linked'}
                       </Text>
                       <Text style={styles.cardSubtitle} numberOfLines={1}>
-                        {googleAccount
-                          ? googleAccount.email
-                          : 'Sign in with your Kōji Gmail to enable encrypted Drive App-Data backups'}
+                        {googleAccount ? googleAccount.email : 'Not connected'}
                       </Text>
                     </View>
                   </View>
 
-                  {/* Last Backup Timestamp Banner */}
-                  <View style={styles.backupMetaBox}>
-                    <View style={styles.backupMetaRow}>
-                      <Clock size={14} color={COLORS.forestGreen} strokeWidth={2.2} />
-                      <Text style={styles.backupMetaLabel}>Last Cloud Backup:</Text>
-                      <Text style={styles.backupMetaValue}>
-                        {formatBackupTimestamp(lastCloudBackupAt)}
-                      </Text>
-                    </View>
-                    <View style={styles.backupMetaRow}>
-                      <ShieldCheck size={14} color={COLORS.forestGreen} strokeWidth={2.2} />
-                      <Text style={styles.backupMetaSubtext}>
-                        Stored privately inside Google Drive App-Data folder (hidden from regular Drive files).
-                      </Text>
-                    </View>
+                  <View style={styles.backupMetaRow}>
+                    <Clock size={14} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <Text style={styles.backupMetaLabel}>Last Backup:</Text>
+                    <Text style={styles.backupMetaValue}>
+                      {formatBackupTimestamp(lastCloudBackupAt)}
+                    </Text>
                   </View>
 
-                  {/* Connect / Disconnect Action */}
                   {googleAccount ? (
                     <TouchableOpacity
                       activeOpacity={0.8}
@@ -3110,7 +3231,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       style={styles.googleDisconnectBtn}
                     >
                       <LogOut size={15} color={COLORS.danger} strokeWidth={2.2} />
-                      <Text style={styles.googleDisconnectBtnText}>Disconnect Google Account</Text>
+                      <Text style={styles.googleDisconnectBtnText}>Disconnect</Text>
                     </TouchableOpacity>
                   ) : (
                     <TouchableOpacity
@@ -3134,10 +3255,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   )}
                 </View>
 
-                {/* 2. Backup Controls Card */}
-                <View style={styles.upiConfigCard}>
-                  <Text style={styles.printerSectionLabel}>CLOUD BACKUP CONTROLS</Text>
-
+                {/* 2. Consolidated Backup & Restore Controls Card */}
+                <View style={styles.googleBackupCard}>
                   <TouchableOpacity
                     activeOpacity={0.85}
                     onPress={handleBackupNow}
@@ -3153,19 +3272,12 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       <CloudUpload size={18} color={COLORS.cream} strokeWidth={2.4} />
                     )}
                     <Text style={styles.backupPrimaryBtnText}>
-                      {isBackingUpCloud ? 'Backing Up to Google Drive...' : 'Back Up Now'}
+                      {isBackingUpCloud ? 'Backing Up...' : 'Back Up Now'}
                     </Text>
                   </TouchableOpacity>
 
-                  {/* Auto Daily Backup Toggle */}
-                  <View style={styles.autoPrintRow}>
-                    <View style={styles.autoPrintTextGroup}>
-                      <Text style={styles.autoPrintTitle}>Auto Daily Backup</Text>
-                      <Text style={styles.autoPrintSubtitle}>
-                        Kōji automatically backs up once per day (&gt;12h) in the background when online.
-                      </Text>
-                    </View>
-
+                  <View style={styles.compactAutoBackupRow}>
+                    <Text style={styles.autoPrintTitle}>Auto Daily Backup</Text>
                     <TouchableOpacity
                       activeOpacity={0.85}
                       onPress={handleToggleAutoBackup}
@@ -3182,18 +3294,10 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       />
                     </TouchableOpacity>
                   </View>
-                </View>
-
-                {/* 3. Restore Section Card */}
-                <View style={styles.upiConfigCard}>
-                  <Text style={styles.printerSectionLabel}>RESTORE &amp; DEVICE SWITCH</Text>
-                  <Text style={styles.printerSectionSub}>
-                    Inspect the latest snapshot saved in Google Drive (`koji_pos_backup_v1.json`) and restore orders, menu items, and settings onto this device.
-                  </Text>
 
                   <TouchableOpacity
                     activeOpacity={0.85}
-                    onPress={handleCheckAndRestoreBackup}
+                    onPress={handleCheckAndRestore}
                     disabled={isCheckingRestore}
                     style={[
                       styles.restoreSecondaryBtn,
@@ -3211,6 +3315,39 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                         : 'Check & Restore from Google Drive'}
                     </Text>
                   </TouchableOpacity>
+
+                  {backupStatusMessage && (
+                    <View
+                      style={[
+                        styles.backupStatusBanner,
+                        backupStatusMessage.type === 'error'
+                          ? styles.backupStatusBannerError
+                          : backupStatusMessage.type === 'success'
+                            ? styles.backupStatusBannerSuccess
+                            : styles.backupStatusBannerInfo,
+                      ]}
+                    >
+                      {backupStatusMessage.type === 'error' ? (
+                        <AlertCircle size={15} color={COLORS.danger} strokeWidth={2.2} />
+                      ) : backupStatusMessage.type === 'success' ? (
+                        <CheckCircle2 size={15} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      ) : (
+                        <Info size={15} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      )}
+                      <Text
+                        style={[
+                          styles.backupStatusBannerText,
+                          backupStatusMessage.type === 'error'
+                            ? styles.backupStatusTextError
+                            : backupStatusMessage.type === 'success'
+                              ? styles.backupStatusTextSuccess
+                              : styles.backupStatusTextInfo,
+                        ]}
+                      >
+                        {backupStatusMessage.text}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               </View>
             )}
@@ -3458,144 +3595,6 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         order={selectedOrderForPrint}
         onClose={() => setSelectedOrderForPrint(null)}
       />
-
-      {/* Select Google Sync Account Modal */}
-      <Modal
-        visible={isAccountModalVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsAccountModalVisible(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.accountModalCard}>
-            {/* Header */}
-            <View style={styles.accountModalHeader}>
-              <View style={styles.accountModalHeaderLeft}>
-                <View style={styles.cardIconBadge}>
-                  <Mail size={18} color={COLORS.forest} strokeWidth={2.2} />
-                </View>
-                <View style={styles.accountModalTitleStack}>
-                  <Text style={styles.accountModalTitle}>Select Sync Account</Text>
-                  <Text style={styles.accountModalSubtitle}>
-                    Choose Google account to sync Kōji customer contacts into
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                onPress={() => setIsAccountModalVisible(false)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                style={styles.accountModalCloseBtn}
-              >
-                <X size={18} color={COLORS.slate} />
-              </TouchableOpacity>
-            </View>
-
-            {/* Containers List or Fallback Choice Cards */}
-            <ScrollView style={styles.accountListScroll} showsVerticalScrollIndicator={false}>
-              {namedGoogleContainers.length > 0 ? (
-                namedGoogleContainers.map((container) => {
-                  const isSelected = syncAccount?.containerId === container.id;
-                  const isGoogle =
-                    container.name?.toLowerCase().includes('@gmail.com') ||
-                    container.name?.toLowerCase().includes('google');
-
-                  return (
-                    <TouchableOpacity
-                      key={container.id}
-                      activeOpacity={0.75}
-                      onPress={() => handleSelectAccount(container)}
-                      style={[
-                        styles.accountRowItem,
-                        isSelected && styles.accountRowItemSelected,
-                      ]}
-                    >
-                      <View style={styles.accountRowIconBox}>
-                        {isGoogle ? (
-                          <Mail size={18} color={COLORS.forest} strokeWidth={2.2} />
-                        ) : (
-                          <Smartphone size={18} color={COLORS.slate} strokeWidth={2.2} />
-                        )}
-                      </View>
-
-                      <View style={styles.accountRowInfo}>
-                        <Text style={styles.accountRowName} numberOfLines={1}>
-                          {container.name || 'Device Contacts'}
-                        </Text>
-                        <Text style={styles.accountRowType}>
-                          {isGoogle ? 'Google Account' : container.type ? `${container.type} Account` : 'Local Device'}
-                        </Text>
-                      </View>
-
-                      {isSelected && (
-                        <View style={styles.accountRowCheckBadge}>
-                          <Check size={14} color={COLORS.forest} strokeWidth={2.8} />
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })
-              ) : (
-                <View style={styles.accountChoicesContainer}>
-                  <Text style={styles.accountChoicesSubtitle}>
-                    Android does not expose account names to third-party apps. Choose how you would like to sync your customers:
-                  </Text>
-
-                  {/* Option 1: Save to Specific Gmail Account */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      setIsAccountModalVisible(false);
-                      handleImportVcf();
-                    }}
-                    style={styles.accountChoiceCardPrimary}
-                  >
-                    <View style={styles.accountChoiceIconCirclePrimary}>
-                      <Mail size={20} color={COLORS.forest} strokeWidth={2.2} />
-                    </View>
-                    <View style={styles.accountChoiceTextCol}>
-                      <Text style={styles.accountChoiceTitle}>Save to Specific Gmail Account</Text>
-                      <Text style={styles.accountChoiceSubtitle}>
-                        Exports a .vcf contacts file and opens Android&apos;s Contacts picker to choose your preferred Gmail account.
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  {/* Option 2: Save Directly to Phone Storage */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      setIsAccountModalVisible(false);
-                      handleSyncPhoneContacts();
-                    }}
-                    style={styles.accountChoiceCard}
-                  >
-                    <View style={styles.accountChoiceIconCircle}>
-                      <Smartphone size={20} color={COLORS.slate} strokeWidth={2.2} />
-                    </View>
-                    <View style={styles.accountChoiceTextCol}>
-                      <Text style={styles.accountChoiceTitle}>Save Directly to Phone Storage</Text>
-                      <Text style={styles.accountChoiceSubtitle}>
-                        Fast in-app deduplicated sync directly into this device&apos;s default contacts.
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </ScrollView>
-
-            {/* Footer */}
-            <View style={styles.accountModalFooter}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setIsAccountModalVisible(false)}
-                style={styles.accountModalCancelBtn}
-              >
-                <Text style={styles.accountModalCancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
 
       {/* Universal Kōji Confirmation / Notice Modal */}
       {confirmModal && (
@@ -5220,6 +5219,66 @@ const styles = StyleSheet.create({
     color: '#15803D',
     textDecorationLine: 'underline',
   },
+  connectGooglePromptCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.canvas,
+    borderWidth: 1.2,
+    borderColor: COLORS.border,
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  connectGooglePromptLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  connectGooglePromptText: {
+    fontSize: 12.5,
+    ...FONTS.semibold,
+    color: COLORS.forest,
+    flex: 1,
+  },
+  connectGooglePromptAction: {
+    fontSize: 12,
+    ...FONTS.bold,
+    color: COLORS.forestGreen,
+  },
+  customerSyncActionsCol: {
+    gap: 8,
+    width: '100%',
+  },
+  customerHeroPrimaryBtnFull: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.forest,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    gap: 8,
+  },
+  customerHeroSecondarySmallBtn: {
+    height: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.sage,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    gap: 6,
+  },
+  customerHeroSecondarySmallBtnText: {
+    fontSize: 12,
+    color: COLORS.forest,
+    ...FONTS.semibold,
+  },
   customerHeroActionsRow: {
     flexDirection: 'row',
     gap: 10,
@@ -5656,19 +5715,32 @@ const styles = StyleSheet.create({
     color: COLORS.forestGreen,
     ...FONTS.heavy,
   },
-  backupMetaBox: {
-    backgroundColor: COLORS.canvas,
-    borderRadius: 12,
+  googleBackupWrapper: {
+    gap: 10,
+  },
+  googleBackupCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
-    padding: 12,
-    gap: 6,
+    padding: 14,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  compactAutoBackupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
   },
   backupMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    flexWrap: 'wrap',
   },
   backupMetaLabel: {
     fontSize: 12,
@@ -5680,24 +5752,16 @@ const styles = StyleSheet.create({
     color: COLORS.forest,
     ...FONTS.heavy,
   },
-  backupMetaSubtext: {
-    flex: 1,
-    fontSize: 11,
-    color: COLORS.natural,
-    ...FONTS.regular,
-    lineHeight: 15,
-  },
   googleDisconnectBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 42,
+    height: 40,
     borderRadius: 10,
     backgroundColor: COLORS.dangerTint,
     borderWidth: 1,
     borderColor: '#FECACA',
-    marginTop: 2,
   },
   googleDisconnectBtnText: {
     fontSize: 13,
@@ -5710,7 +5774,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 46,
+    height: 44,
     borderRadius: 12,
     shadowColor: COLORS.forestGreen,
     shadowOffset: { width: 0, height: 2 },
@@ -5729,15 +5793,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 46,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: COLORS.forestGreen,
-    marginTop: 4,
   },
   restoreSecondaryBtnText: {
     fontSize: 13.5,
     color: COLORS.forestGreen,
     ...FONTS.bold,
+  },
+  backupStatusBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 10,
+    marginTop: 8,
+  },
+  backupStatusBannerError: {
+    backgroundColor: COLORS.dangerTint,
+    borderColor: '#FECACA',
+  },
+  backupStatusBannerSuccess: {
+    backgroundColor: COLORS.successTint,
+    borderColor: '#A7F3D0',
+  },
+  backupStatusBannerInfo: {
+    backgroundColor: COLORS.canvas,
+    borderColor: COLORS.border,
+  },
+  backupStatusBannerText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    ...FONTS.medium,
+  },
+  backupStatusTextError: {
+    color: COLORS.danger,
+  },
+  backupStatusTextSuccess: {
+    color: '#065F46',
+  },
+  backupStatusTextInfo: {
+    color: COLORS.forest,
   },
 });

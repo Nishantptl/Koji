@@ -16,7 +16,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.niishhh.kojipos",
-      "versionCode": 7,
+      "versionCode": 10,
       "permissions": [
         "READ_CONTACTS",
         "WRITE_CONTACTS",

@@ -202,6 +202,9 @@ export default function App() {
       const account = await signInWithGoogleForBackup();
       setRestoreAccount(account);
 
+      // Allow Android Activity focus to return after closing Google account picker
+      await new Promise<void>((resolve) => setTimeout(resolve, 300));
+
       const metadata = await checkGoogleDriveBackupMetadata();
       if (!metadata) {
         setFoundBackupMeta(null);
