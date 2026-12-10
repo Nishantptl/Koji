@@ -9,8 +9,16 @@ import {
   GoogleBackupAccount,
   GoogleDriveBackupMetadata,
   KojiCloudBackupPayload,
+  Order,
   RestoreBackupResult,
 } from '../types';
+import {
+  mergeOrderArrays,
+  parseOrdersJson,
+  toEpochMs,
+} from './orderMerge';
+
+export { mergeOrderArrays };
 
 export const GOOGLE_BACKUP_ACCOUNT_KEY = '@koji_google_backup_account';
 export const LAST_CLOUD_BACKUP_AT_KEY = '@koji_last_cloud_backup_at';
@@ -31,9 +39,12 @@ const PEOPLE_CREATE_CONTACT_URL =
 const BACKUP_FILENAME = 'koji_pos_backup_v1.json';
 const AUTO_BACKUP_INTERVAL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
+const ORDERS_CACHE_KEY = 'koji_orders_cache';
+const MENU_CACHE_KEY = 'koji_menu_cache';
+
 const FIXED_BACKUP_KEYS = [
-  'koji_orders_cache',
-  'koji_menu_cache',
+  ORDERS_CACHE_KEY,
+  MENU_CACHE_KEY,
   '@koji_payment_qr',
   '@koji_upi_config',
   '@koji_last_active_date',
@@ -514,6 +525,38 @@ async function downloadBackupPayload(
   return parsed as KojiCloudBackupPayload;
 }
 
+function extractOrdersFromPayload(payload: KojiCloudBackupPayload): Order[] {
+  const legacyOrDirectOrders = (payload as unknown as { orders?: unknown }).orders;
+  if (Array.isArray(legacyOrDirectOrders)) {
+    return legacyOrDirectOrders as Order[];
+  }
+  return parseOrdersJson(payload.data?.[ORDERS_CACHE_KEY]);
+}
+
+function mergeStringArrayJson(
+  localRaw?: string | null,
+  cloudRaw?: string | null
+): string | null {
+  const merged = new Set<string>();
+  for (const raw of [localRaw, cloudRaw]) {
+    if (!raw || typeof raw !== 'string') continue;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const entry of parsed) {
+          if (typeof entry === 'string') {
+            merged.add(entry);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed array
+    }
+  }
+  if (merged.size === 0) return null;
+  return JSON.stringify(Array.from(merged));
+}
+
 function extractStatsFromPayload(payload: KojiCloudBackupPayload): {
   orderCount: number;
   menuCount: number;
@@ -532,14 +575,12 @@ function extractStatsFromPayload(payload: KojiCloudBackupPayload): {
   let orderCount = 0;
   let menuCount = 0;
   try {
-    if (typeof payload.data.koji_orders_cache === 'string') {
-      const orders = JSON.parse(payload.data.koji_orders_cache);
-      if (Array.isArray(orders)) orderCount = orders.length;
-    }
+    const orders = extractOrdersFromPayload(payload);
+    orderCount = orders.length;
   } catch {}
   try {
-    if (typeof payload.data.koji_menu_cache === 'string') {
-      const menu = JSON.parse(payload.data.koji_menu_cache);
+    if (typeof payload.data[MENU_CACHE_KEY] === 'string') {
+      const menu = JSON.parse(payload.data[MENU_CACHE_KEY]);
       if (Array.isArray(menu)) menuCount = menu.length;
     }
   } catch {}
@@ -549,6 +590,7 @@ function extractStatsFromPayload(payload: KojiCloudBackupPayload): {
 
 /**
  * 4. Uploads or updates `koji_pos_backup_v1.json` in Google Drive `appDataFolder`.
+ * Merges orders with any existing cloud backup before uploading so order history across devices is never lost.
  * When `silent === true`, catches network/auth errors gracefully without throwing.
  */
 export async function backupToGoogleDrive(
@@ -561,6 +603,59 @@ export async function backupToGoogleDrive(
 
     const snapshot = await exportFullBackupSnapshot();
     const existingFile = await findBackupFileInAppData(accessToken);
+
+    if (existingFile) {
+      try {
+        const cloudPayload = await downloadBackupPayload(existingFile.id, accessToken);
+        const localOrders = extractOrdersFromPayload(snapshot);
+        const cloudOrders = extractOrdersFromPayload(cloudPayload);
+        const mergedOrders = mergeOrderArrays(localOrders, cloudOrders);
+
+        snapshot.data[ORDERS_CACHE_KEY] = JSON.stringify(mergedOrders);
+        snapshot.stats.orderCount = mergedOrders.length;
+
+        // If the cloud snapshot somehow has a strictly newer exportedAt timestamp,
+        // prefer cloud menu & settings; otherwise preserve this device's newer menu & settings.
+        const cloudExportedMs = toEpochMs(cloudPayload.exportedAt);
+        const localExportedMs = toEpochMs(snapshot.exportedAt);
+        const allowedNonOrderSet = new Set(
+          FIXED_BACKUP_KEYS.filter((k) => k !== ORDERS_CACHE_KEY)
+        );
+
+        if (cloudExportedMs > localExportedMs && cloudPayload.data) {
+          for (const [key, value] of Object.entries(cloudPayload.data)) {
+            if (typeof value === 'string' && allowedNonOrderSet.has(key)) {
+              snapshot.data[key] = value;
+            }
+          }
+          try {
+            if (typeof snapshot.data[MENU_CACHE_KEY] === 'string') {
+              const menu = JSON.parse(snapshot.data[MENU_CACHE_KEY]);
+              if (Array.isArray(menu)) snapshot.stats.menuCount = menu.length;
+            }
+          } catch {}
+        }
+
+        // Union-merge holiday broadcast logs from both cloud and local
+        const holidayKeys = new Set([
+          ...Object.keys(snapshot.data).filter((k) => k.startsWith(HOLIDAY_SENT_PREFIX)),
+          ...Object.keys(cloudPayload.data || {}).filter((k) =>
+            k.startsWith(HOLIDAY_SENT_PREFIX)
+          ),
+        ]);
+        for (const holidayKey of holidayKeys) {
+          const mergedHolidayJson = mergeStringArrayJson(
+            snapshot.data[holidayKey],
+            cloudPayload.data?.[holidayKey]
+          );
+          if (mergedHolidayJson) {
+            snapshot.data[holidayKey] = mergedHolidayJson;
+          }
+        }
+      } catch {
+        // If cloud snapshot is unreadable/corrupted, safely fall back to local snapshot
+      }
+    }
 
     const boundary = `koji_backup_${Date.now()}`;
     const serializedSnapshot = JSON.stringify(snapshot);
@@ -613,6 +708,8 @@ export async function backupToGoogleDrive(
   }
 }
 
+export const uploadBackupSnapshot = backupToGoogleDrive;
+
 /**
  * 5. Queries `appDataFolder` for `koji_pos_backup_v1.json` and returns snapshot preview metadata.
  */
@@ -636,7 +733,8 @@ export async function checkGoogleDriveBackupMetadata(): Promise<GoogleDriveBacku
 
 /**
  * 6. Downloads `koji_pos_backup_v1.json` from `appDataFolder`, validates structure,
- * restores all stored keys to AsyncStorage via `multiSet`, and marks restore prompt dismissed.
+ * safely merges orders by ID with existing local orders, restores all stored keys
+ * to AsyncStorage via `multiSet`, and marks restore prompt dismissed.
  */
 export async function restoreFromGoogleDrive(): Promise<RestoreBackupResult> {
   const accessToken = await ensureInteractiveDriveSession();
@@ -650,22 +748,55 @@ export async function restoreFromGoogleDrive(): Promise<RestoreBackupResult> {
     throw new Error('Backup format is invalid and cannot be restored.');
   }
 
-  const allowedFixedSet = new Set(FIXED_BACKUP_KEYS);
-  const entries: [string, string][] = [];
+  const localOrdersRaw = await AsyncStorage.getItem(ORDERS_CACHE_KEY);
+  const localOrders = parseOrdersJson(localOrdersRaw);
+  const cloudOrders = extractOrdersFromPayload(payload);
+  const mergedOrders = mergeOrderArrays(localOrders, cloudOrders);
+
+  const localOrderIds = new Set(localOrders.map((o) => o.id));
+  const cloudAddedIds = new Set<string>();
+  for (const order of cloudOrders) {
+    if (order && typeof order.id === 'string' && order.id && !localOrderIds.has(order.id)) {
+      cloudAddedIds.add(order.id);
+    }
+  }
+  const addedCount = cloudAddedIds.size;
+
+  const allowedFixedSet = new Set(
+    FIXED_BACKUP_KEYS.filter((key) => key !== ORDERS_CACHE_KEY)
+  );
+  const entries: [string, string][] = [
+    [ORDERS_CACHE_KEY, JSON.stringify(mergedOrders)],
+  ];
+
+  const allLocalKeys = await AsyncStorage.getAllKeys();
+  const localHolidayKeys = allLocalKeys.filter((k) => k.startsWith(HOLIDAY_SENT_PREFIX));
+  const localHolidayPairs =
+    localHolidayKeys.length > 0 ? await AsyncStorage.multiGet(localHolidayKeys) : [];
+  const localHolidayMap = new Map<string, string>(
+    localHolidayPairs
+      .filter((pair): pair is [string, string] => typeof pair[1] === 'string')
+      .map(([k, v]) => [k, v])
+  );
 
   for (const [key, value] of Object.entries(payload.data)) {
-    if (
-      typeof key === 'string' &&
-      typeof value === 'string' &&
-      (allowedFixedSet.has(key) || key.startsWith(HOLIDAY_SENT_PREFIX))
-    ) {
+    if (typeof key !== 'string' || typeof value !== 'string') {
+      continue;
+    }
+    if (allowedFixedSet.has(key)) {
       entries.push([key, value]);
+    } else if (key.startsWith(HOLIDAY_SENT_PREFIX)) {
+      const mergedHoliday = mergeStringArrayJson(localHolidayMap.get(key), value);
+      entries.push([key, mergedHoliday ?? value]);
     }
   }
 
   if (entries.length > 0) {
     await AsyncStorage.multiSet(entries);
   }
+
+  // Re-run one-time menu order normalization on next getMenuItems() in case backup pre-dated it
+  await AsyncStorage.removeItem('@koji_menu_order_normalized_v1');
 
   await setRestorePromptDismissed(true);
   if (payload.exportedAt) {
@@ -674,7 +805,8 @@ export async function restoreFromGoogleDrive(): Promise<RestoreBackupResult> {
 
   const stats = extractStatsFromPayload(payload);
   return {
-    orderCount: stats.orderCount,
+    orderCount: mergedOrders.length,
+    addedCount,
     menuCount: stats.menuCount,
     exportedAt: payload.exportedAt || file.modifiedTime || new Date().toISOString(),
   };

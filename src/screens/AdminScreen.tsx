@@ -46,15 +46,18 @@ import {
   Info,
   Mail,
   Cloud,
-  CloudUpload,
-  CloudDownload,
-  LogOut,
-  LogIn,
 } from 'lucide-react-native';
 import QRCode from 'react-native-qrcode-svg';
 import * as Haptics from 'expo-haptics';
 import { requireOptionalNativeModule } from 'expo';
-import { MenuItem, DateRangeOption, Order, ItemSalesSummary, GoogleBackupAccount } from '../types';
+import {
+  MenuItem,
+  DateRangeOption,
+  Order,
+  ItemSalesSummary,
+  GoogleBackupAccount,
+  SupabaseSyncStatus,
+} from '../types';
 import { BrandHeader } from '../components/BrandHeader';
 import { VegBadge } from '../components/VegBadge';
 import { TokenBadge } from '../components/TokenBadge';
@@ -114,6 +117,16 @@ import {
   setAutoBackupEnabled,
   formatBackupTimestamp,
 } from '../services/googleDriveBackupService';
+import {
+  getSupabaseSyncStatus,
+  migrateLocalDataToSupabase,
+  pullAndMergeFromSupabase,
+  subscribeToMenuSync,
+  subscribeToOrdersSync,
+  subscribeToSettingsSync,
+  subscribeToSyncStatus,
+} from '../services/supabaseSyncService';
+import { CloudSyncBackupScreen } from './CloudSyncBackupScreen';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 
 const STANDARD_CATEGORIES = [
@@ -133,6 +146,7 @@ type AdminView =
   | 'upi_setup'
   | 'printer_settings'
   | 'notification_settings'
+  | 'cloud_sync_backup'
   | 'google_backup';
 
 interface AdminScreenProps {
@@ -433,6 +447,21 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     text: string;
   } | null>(null);
 
+  // Supabase Live Cloud Sync State
+  const [supabaseStatus, setSupabaseStatus] = useState<SupabaseSyncStatus>({
+    isConfigured: false,
+    isConnected: false,
+    connectionState: 'offline',
+    lastSyncedAt: null,
+    pendingQueueCount: 0,
+    lastError: null,
+  });
+  const [isSyncingSupabase, setIsSyncingSupabase] = useState<boolean>(false);
+  const [supabaseSyncMessage, setSupabaseSyncMessage] = useState<{
+    type: 'info' | 'success' | 'error';
+    text: string;
+  } | null>(null);
+
   const [confirmModal, setConfirmModal] = useState<KojiConfirmModalProps | null>(null);
 
   useEffect(() => {
@@ -457,6 +486,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
       getGoogleBackupAccount(),
       getLastCloudBackupAt(),
       getAutoBackupEnabled(),
+      getSupabaseSyncStatus(),
     ])
       .then(
         ([
@@ -470,6 +500,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
           gAccount,
           lastBackup,
           autoBackup,
+          supaStatus,
         ]) => {
           if (isMounted) {
             setMenuItems(items);
@@ -483,6 +514,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             setGoogleAccount(gAccount);
             setLastCloudBackupAt(lastBackup);
             setAutoBackupEnabledState(autoBackup);
+            setSupabaseStatus(supaStatus);
           }
         }
       )
@@ -506,6 +538,44 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
       setOrders(allOrders);
     } catch { }
   }, []);
+
+  // Live Realtime updates from Supabase in Admin Hub & subviews
+  useEffect(() => {
+    const unsubOrders = subscribeToOrdersSync(() => {
+      void refreshOrders();
+    });
+    const unsubMenu = subscribeToMenuSync(() => {
+      getMenuItems()
+        .then((items) => setMenuItems(items))
+        .catch(() => {});
+    });
+    const unsubSettings = subscribeToSettingsSync(() => {
+      Promise.all([
+        getUpiConfig(),
+        getPaperWidthPreference(),
+        getAutoPrintPreference(),
+        getNotificationChannelPreference(),
+      ])
+        .then(([upiCfg, pWidth, autoPrint, nChannel]) => {
+          setUpiId(upiCfg.upiId || '');
+          setMerchantName(upiCfg.merchantName || 'Kōji');
+          setPaperWidth(pWidth);
+          setAutoPrintKot(autoPrint);
+          setNotifyChannel(nChannel);
+        })
+        .catch(() => {});
+    });
+    const unsubStatus = subscribeToSyncStatus((status) => {
+      setSupabaseStatus(status);
+    });
+
+    return () => {
+      unsubOrders();
+      unsubMenu();
+      unsubSettings();
+      unsubStatus();
+    };
+  }, [refreshOrders]);
 
   const navigateTo = (view: AdminView) => {
     try {
@@ -682,6 +752,47 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
       setAutoBackupEnabledState(autoBackup);
     } catch { }
   }, []);
+
+  const handleSyncAndMigrateSupabase = async () => {
+    if (isSyncingSupabase) return;
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    } catch {}
+
+    setIsSyncingSupabase(true);
+    setSupabaseSyncMessage({
+      type: 'info',
+      text: 'Migrating local orders, menu items & settings and merging with Supabase...',
+    });
+
+    try {
+      const migrated = await migrateLocalDataToSupabase();
+      const merged = await pullAndMergeFromSupabase();
+
+      await reloadAllLocalAdminData();
+      onMenuChanged?.();
+      onOrdersRestored?.();
+
+      const totalOrders = merged?.ordersSynced ?? migrated.ordersSynced;
+      const totalMenu = merged?.menuItemsSynced ?? migrated.menuItemsSynced;
+
+      try {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch {}
+
+      setSupabaseSyncMessage({
+        type: 'success',
+        text: `Synced ${totalOrders} orders & ${totalMenu} menu items with live cloud.`,
+      });
+    } catch (err: any) {
+      setSupabaseSyncMessage({
+        type: 'error',
+        text: err?.message || 'Could not sync with Supabase. Local data remains safe.',
+      });
+    } finally {
+      setIsSyncingSupabase(false);
+    }
+  };
 
   const handleConnectGoogleBackup = async () => {
     if (isConnectingGoogle) return;
@@ -882,36 +993,36 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         visible: true,
         variant: 'amber',
         badgeLabel: 'Restore Snapshot',
-        title: 'Restore Backup from Google Drive?',
-        message: 'Restoring will overwrite all orders, menu items, UPI settings, and preferences currently stored on this device.',
-        highlightText: `${formattedDate}\n${metadata.stats.orderCount} Orders • ${metadata.stats.menuCount} Menu Items`,
-        primaryLabel: 'Yes, Restore Backup',
+        title: 'Restore & Merge Google Drive Backup?',
+        message: 'Cloud orders will be safely merged with orders already on this device (no local orders will be lost). Menu items, UPI settings, and preferences will update from the backup.',
+        highlightText: `${formattedDate}\n${metadata.stats.orderCount} Cloud Orders • ${metadata.stats.menuCount} Menu Items`,
+        primaryLabel: 'Yes, Restore & Merge',
         cancelLabel: 'Keep Local Data',
         onPrimaryPress: async () => {
           setConfirmModal(null);
           setIsCheckingRestore(true);
           setBackupStatusMessage({
             type: 'info',
-            text: 'Downloading and restoring backup from Google Drive...',
+            text: 'Downloading and merging backup from Google Drive...',
           });
           try {
             const restored = await restoreFromGoogleDrive();
             await reloadAllLocalAdminData();
             onMenuChanged?.();
             onOrdersRestored?.();
-            const restoredSummary = `${restored.orderCount} Orders • ${restored.menuCount} Menu Items • ${formatBackupTimestamp(restored.exportedAt)}`;
+            const restoredSummary = `Restored & merged ${restored.orderCount} orders (${restored.addedCount} added from cloud) • ${restored.menuCount} Menu Items`;
             setBackupStatusMessage({
               type: 'success',
-              text: `Data restored successfully (${restoredSummary})`,
+              text: restoredSummary,
             });
             setTimeout(() => {
               setConfirmModal({
                 visible: true,
                 variant: 'forest',
                 badgeLabel: 'Restore Complete',
-                title: 'Data Restored! 🎉',
-                message: 'All orders, menu dishes, and POS settings from Google Drive have been restored to this device.',
-                highlightText: restoredSummary,
+                title: 'Data Restored & Merged! 🎉',
+                message: 'Your cloud history has been safely merged with local orders, and menu dishes and POS settings have been restored.',
+                highlightText: `${restoredSummary}\nSnapshot: ${formatBackupTimestamp(restored.exportedAt)}`,
                 primaryLabel: 'Awesome',
                 cancelLabel: '',
                 onPrimaryPress: () => setConfirmModal(null),
@@ -1794,8 +1905,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                         ? 'UPI & QR Setup'
                         : currentView === 'printer_settings'
                           ? 'Printer Settings'
-                          : currentView === 'google_backup'
-                            ? 'Google Backup'
+                          : currentView === 'cloud_sync_backup' || currentView === 'google_backup'
+                            ? 'Cloud Sync & Backup'
                             : 'Notification Settings'}
           </Text>
         </View>
@@ -1852,53 +1963,61 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   <Sparkles size={24} color={COLORS.apricot} />
                 </View>
 
-
-
+                {/* Admin Feature Navigation Grid */}
                 <View style={isTablet ? styles.tabletHubGrid : styles.phoneHubCardsWrapper}>
-                  {/* Feature Tile 1: Google Backup */}
+                  {/* Feature Tile 1: Cloud Sync & Backup */}
                   <TouchableOpacity
                     activeOpacity={0.88}
-                    onPress={() => navigateTo('google_backup')}
-                    style={[styles.elevatedDarkCard, isTablet && styles.tabletHubCard]}
+                    onPress={() => navigateTo('cloud_sync_backup')}
+                    style={[
+                      styles.elevatedDarkCard,
+                      isTablet && styles.tabletHubCard,
+                    ]}
                   >
                     <View style={styles.cardLeftContent}>
-                      <View style={styles.cardIconBadge}>
-                        <Cloud size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      <View style={styles.cloudHubIconCircle}>
+                        <Cloud size={22} color="#11381E" strokeWidth={2.2} />
                       </View>
 
                       <View style={styles.cardTextGroup}>
                         <View style={styles.hubBackupTitleRow}>
-                          <Text style={styles.cardMainTitle}>Google Backup</Text>
+                          <Text style={styles.cardMainTitle}>Cloud Sync &amp; Backup</Text>
                           <View
                             style={[
-                              styles.hubBackupStatusBadge,
-                              googleAccount
-                                ? styles.hubBackupStatusConnected
-                                : styles.hubBackupStatusDisconnected,
+                              styles.cloudHubStatusPill,
+                              supabaseStatus.isConnected
+                                ? styles.cloudHubStatusPillLive
+                                : styles.cloudHubStatusPillOffline,
                             ]}
                           >
+                            <View
+                              style={[
+                                styles.cloudHubStatusDot,
+                                supabaseStatus.isConnected
+                                  ? styles.cloudHubStatusDotLive
+                                  : styles.cloudHubStatusDotOffline,
+                              ]}
+                            />
                             <Text
                               style={[
-                                styles.hubBackupStatusText,
-                                googleAccount
-                                  ? styles.hubBackupStatusTextConnected
-                                  : styles.hubBackupStatusTextDisconnected,
+                                styles.cloudHubStatusText,
+                                supabaseStatus.isConnected
+                                  ? styles.cloudHubStatusTextLive
+                                  : styles.cloudHubStatusTextOffline,
                               ]}
                               numberOfLines={1}
                             >
-                              {googleAccount ? 'Connected' : 'Not Connected'}
+                              {supabaseStatus.isConnected ? 'Live' : 'Offline'}
                             </Text>
                           </View>
                         </View>
                         <Text style={styles.cardSubtitle} numberOfLines={1}>
-                          {googleAccount
-                            ? googleAccount.email
-                            : 'Auto-backup & restore via Google Drive'}
+                          Live Supabase sync &amp; Google Drive backup
                         </Text>
                       </View>
                     </View>
 
-                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <ChevronRight size={20} color="#11381E" strokeWidth={2.2} />
                   </TouchableOpacity>
 
                   {/* Feature Tile 2: UPI & QR Code Setup */}
@@ -2396,7 +2515,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   {googleAccount ? (
                     <TouchableOpacity
                       activeOpacity={0.75}
-                      onPress={() => navigateTo('google_backup')}
+                      onPress={() => navigateTo('cloud_sync_backup')}
                       style={styles.syncAccountChip}
                     >
                       <Mail size={13} color={COLORS.forest} strokeWidth={2.2} />
@@ -3180,176 +3299,29 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             )}
 
             {/* ========================================================= */}
-            {/* VIEW 8: GOOGLE BACKUP & RESTORE SUB-SCREEN                */}
+            {/* VIEW 8: CLOUD SYNC & BACKUP SUB-SCREEN                    */}
             {/* ========================================================= */}
-            {currentView === 'google_backup' && (
-              <View style={[styles.subviewCardContainer, isTablet && styles.tabletConstrainedContainer, styles.googleBackupWrapper]}>
-                {/* 1. Compact Account Card */}
-                <View style={styles.googleBackupCard}>
-                  <View style={styles.upiCardHeader}>
-                    {googleAccount?.photo ? (
-                      <Image
-                        source={{ uri: googleAccount.photo }}
-                        style={styles.googleAvatarImage}
-                      />
-                    ) : (
-                      <View style={styles.cardIconBadge}>
-                        {googleAccount ? (
-                          <Text style={styles.googleAvatarInitials}>
-                            {(googleAccount.name || googleAccount.email).charAt(0).toUpperCase()}
-                          </Text>
-                        ) : (
-                          <Cloud size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
-                        )}
-                      </View>
-                    )}
-
-                    <View style={styles.upiCardHeaderTextGroup}>
-                      <Text style={styles.cardMainTitle} numberOfLines={1}>
-                        {googleAccount
-                          ? googleAccount.name || 'Google Account'
-                          : 'Google Account Not Linked'}
-                      </Text>
-                      <Text style={styles.cardSubtitle} numberOfLines={1}>
-                        {googleAccount ? googleAccount.email : 'Not connected'}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.backupMetaRow}>
-                    <Clock size={14} color={COLORS.forestGreen} strokeWidth={2.2} />
-                    <Text style={styles.backupMetaLabel}>Last Backup:</Text>
-                    <Text style={styles.backupMetaValue}>
-                      {formatBackupTimestamp(lastCloudBackupAt)}
-                    </Text>
-                  </View>
-
-                  {googleAccount ? (
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={handleDisconnectGoogleBackup}
-                      style={styles.googleDisconnectBtn}
-                    >
-                      <LogOut size={15} color={COLORS.danger} strokeWidth={2.2} />
-                      <Text style={styles.googleDisconnectBtnText}>Disconnect</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <TouchableOpacity
-                      activeOpacity={0.85}
-                      onPress={handleConnectGoogleBackup}
-                      disabled={isConnectingGoogle}
-                      style={[
-                        styles.upiSaveBtn,
-                        isConnectingGoogle && styles.btnDisabled,
-                      ]}
-                    >
-                      {isConnectingGoogle ? (
-                        <ActivityIndicator size="small" color={COLORS.cream} />
-                      ) : (
-                        <LogIn size={16} color={COLORS.cream} strokeWidth={2.4} />
-                      )}
-                      <Text style={styles.upiSaveBtnText}>
-                        {isConnectingGoogle ? 'Connecting...' : 'Connect Google Account'}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-
-                {/* 2. Consolidated Backup & Restore Controls Card */}
-                <View style={styles.googleBackupCard}>
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    onPress={handleBackupNow}
-                    disabled={isBackingUpCloud || !googleAccount}
-                    style={[
-                      styles.backupPrimaryBtn,
-                      (isBackingUpCloud || !googleAccount) && styles.btnDisabled,
-                    ]}
-                  >
-                    {isBackingUpCloud ? (
-                      <ActivityIndicator size="small" color={COLORS.cream} />
-                    ) : (
-                      <CloudUpload size={18} color={COLORS.cream} strokeWidth={2.4} />
-                    )}
-                    <Text style={styles.backupPrimaryBtnText}>
-                      {isBackingUpCloud ? 'Backing Up...' : 'Back Up Now'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <View style={styles.compactAutoBackupRow}>
-                    <Text style={styles.autoPrintTitle}>Auto Daily Backup</Text>
-                    <TouchableOpacity
-                      activeOpacity={0.85}
-                      onPress={handleToggleAutoBackup}
-                      style={[
-                        styles.autoPrintToggleTrack,
-                        autoBackupEnabled && styles.autoPrintToggleTrackActive,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.autoPrintToggleThumb,
-                          autoBackupEnabled && styles.autoPrintToggleThumbActive,
-                        ]}
-                      />
-                    </TouchableOpacity>
-                  </View>
-
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    onPress={handleCheckAndRestore}
-                    disabled={isCheckingRestore}
-                    style={[
-                      styles.restoreSecondaryBtn,
-                      isCheckingRestore && styles.btnDisabled,
-                    ]}
-                  >
-                    {isCheckingRestore ? (
-                      <ActivityIndicator size="small" color={COLORS.forestGreen} />
-                    ) : (
-                      <CloudDownload size={18} color={COLORS.forestGreen} strokeWidth={2.4} />
-                    )}
-                    <Text style={styles.restoreSecondaryBtnText}>
-                      {isCheckingRestore
-                        ? 'Checking Google Drive...'
-                        : 'Check & Restore from Google Drive'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {backupStatusMessage && (
-                    <View
-                      style={[
-                        styles.backupStatusBanner,
-                        backupStatusMessage.type === 'error'
-                          ? styles.backupStatusBannerError
-                          : backupStatusMessage.type === 'success'
-                            ? styles.backupStatusBannerSuccess
-                            : styles.backupStatusBannerInfo,
-                      ]}
-                    >
-                      {backupStatusMessage.type === 'error' ? (
-                        <AlertCircle size={15} color={COLORS.danger} strokeWidth={2.2} />
-                      ) : backupStatusMessage.type === 'success' ? (
-                        <CheckCircle2 size={15} color={COLORS.forestGreen} strokeWidth={2.2} />
-                      ) : (
-                        <Info size={15} color={COLORS.forestGreen} strokeWidth={2.2} />
-                      )}
-                      <Text
-                        style={[
-                          styles.backupStatusBannerText,
-                          backupStatusMessage.type === 'error'
-                            ? styles.backupStatusTextError
-                            : backupStatusMessage.type === 'success'
-                              ? styles.backupStatusTextSuccess
-                              : styles.backupStatusTextInfo,
-                        ]}
-                      >
-                        {backupStatusMessage.text}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              </View>
+            {(currentView === 'cloud_sync_backup' || currentView === 'google_backup') && (
+              <CloudSyncBackupScreen
+                supabaseStatus={supabaseStatus}
+                isSyncingSupabase={isSyncingSupabase}
+                supabaseSyncMessage={supabaseSyncMessage}
+                onSyncAndMigrateSupabase={handleSyncAndMigrateSupabase}
+                orderCount={orders.length}
+                menuItemCount={menuItems.length}
+                googleAccount={googleAccount}
+                lastCloudBackupAt={lastCloudBackupAt}
+                autoBackupEnabled={autoBackupEnabled}
+                isConnectingGoogle={isConnectingGoogle}
+                isBackingUpCloud={isBackingUpCloud}
+                isCheckingRestore={isCheckingRestore}
+                backupStatusMessage={backupStatusMessage}
+                onConnectGoogle={handleConnectGoogleBackup}
+                onDisconnectGoogle={handleDisconnectGoogleBackup}
+                onToggleAutoBackup={handleToggleAutoBackup}
+                onBackupNow={handleBackupNow}
+                onCheckAndRestore={handleCheckAndRestore}
+              />
             )}
           </ScrollView>
         )}
@@ -5838,5 +5810,53 @@ const styles = StyleSheet.create({
   },
   backupStatusTextInfo: {
     color: COLORS.forest,
+  },
+  cloudHubIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 999,
+    backgroundColor: '#EEF3EE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(140, 158, 145, 0.2)',
+  },
+  cloudHubStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  cloudHubStatusPillLive: {
+    backgroundColor: COLORS.successTint,
+    borderColor: '#A7F3D0',
+  },
+  cloudHubStatusPillOffline: {
+    backgroundColor: COLORS.amberTint,
+    borderColor: '#F3C88E',
+  },
+  cloudHubStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  cloudHubStatusDotLive: {
+    backgroundColor: '#16A34A',
+  },
+  cloudHubStatusDotOffline: {
+    backgroundColor: '#D78B30',
+  },
+  cloudHubStatusText: {
+    fontSize: 10.5,
+    ...FONTS.bold,
+  },
+  cloudHubStatusTextLive: {
+    color: COLORS.forestGreen,
+  },
+  cloudHubStatusTextOffline: {
+    color: '#B45309',
   },
 });

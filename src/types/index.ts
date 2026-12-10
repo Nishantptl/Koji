@@ -7,6 +7,7 @@ export interface MenuItem {
   description?: string;
   imageUrl?: string;
   isAvailable?: boolean;
+  updatedAt?: string;
 }
 
 export type ItemStatus = 'pending' | 'completed' | 'cancelled';
@@ -47,6 +48,8 @@ export interface Order {
   id: string;
   token: string;          // Sequential format: "#01", "#02", etc.
   timestamp: string;      // ISO string
+  createdAt?: string;     // Optional explicit creation ISO timestamp
+  updatedAt?: string;     // Optional explicit update ISO timestamp
   status: OrderStatus;
   completedAt?: string;   // ISO string when marked completed
   customerName?: string;
@@ -222,6 +225,29 @@ export interface GoogleDriveBackupMetadata {
 
 export interface RestoreBackupResult {
   orderCount: number;
+  addedCount: number;
   menuCount: number;
   exportedAt: string;
+}
+
+export type SupabaseConnectionState =
+  | 'connected'
+  | 'connecting'
+  | 'offline'
+  | 'unconfigured';
+
+export interface SupabaseSyncStatus {
+  isConfigured: boolean;
+  isConnected: boolean;
+  connectionState: SupabaseConnectionState;
+  lastSyncedAt: string | null;
+  pendingQueueCount: number;
+  lastError: string | null;
+}
+
+export interface SupabaseSyncResult {
+  ordersSynced: number;
+  menuItemsSynced: number;
+  settingsSynced: boolean;
+  syncedAt: string;
 }

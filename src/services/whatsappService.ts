@@ -2,6 +2,7 @@ import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Order, CartItem } from '../types';
+import { syncSettingsToSupabase } from './supabaseSyncService';
 
 export type NotificationChannel = 'whatsapp_business' | 'whatsapp' | 'sms';
 
@@ -28,6 +29,7 @@ export async function setNotificationChannelPreference(
 ): Promise<void> {
   try {
     await AsyncStorage.setItem(NOTIFY_CHANNEL_STORAGE_KEY, channel);
+    void syncSettingsToSupabase();
   } catch {}
 }
 

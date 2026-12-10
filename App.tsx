@@ -44,6 +44,11 @@ import {
   triggerAutoBackupIfDue,
   formatBackupTimestamp,
 } from './src/services/googleDriveBackupService';
+import {
+  startSupabaseRealtimeSync,
+  subscribeToOrdersSync,
+  subscribeToMenuSync,
+} from './src/services/supabaseSyncService';
 import { COLORS, FONTS, SPACING } from './src/constants/theme';
 
 type Tab = 'take_order' | 'orders_timeline' | 'admin';
@@ -85,6 +90,24 @@ export default function App() {
       // Ignore
     }
   }, []);
+
+  // Start Supabase Realtime & background two-way sync on launch
+  useEffect(() => {
+    const stopRealtime = startSupabaseRealtimeSync();
+    const unsubOrders = subscribeToOrdersSync(() => {
+      setOrdersRefreshTrigger((prev) => prev + 1);
+      updateMetricsCount();
+    });
+    const unsubMenu = subscribeToMenuSync(() => {
+      setMenuRefreshTrigger((prev) => prev + 1);
+    });
+
+    return () => {
+      unsubOrders();
+      unsubMenu();
+      stopRealtime();
+    };
+  }, [updateMetricsCount]);
 
   // Check on cold launch whether local device is fresh (0 orders) & restore prompt is not dismissed
   useEffect(() => {
@@ -263,6 +286,8 @@ export default function App() {
               <TakeOrderScreen
                 onOrderSaved={handleOrderSaved}
                 menuRefreshTrigger={menuRefreshTrigger}
+                ordersRefreshTrigger={ordersRefreshTrigger}
+                isActive={activeTab === 'take_order'}
               />
             ) : activeTab === 'orders_timeline' ? (
               <OrderListScreen

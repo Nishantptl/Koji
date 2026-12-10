@@ -101,7 +101,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
             </View>
             {!isAvailable && (
               <View style={styles.soldOutBadge}>
-                <Text style={styles.soldOutBadgeText}>Sold Out</Text>
+                <Text style={styles.soldOutBadgeText}>SOLD OUT</Text>
               </View>
             )}
           </View>
@@ -186,8 +186,9 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   cardDisabled: {
-    opacity: 0.65,
-    backgroundColor: COLORS.sage,
+    opacity: 0.6,
+    backgroundColor: '#F3F5F1',
+    borderColor: COLORS.border,
   },
   contentRow: {
     flexDirection: 'row',
@@ -258,15 +259,18 @@ const styles = StyleSheet.create({
     color: COLORS.slate,
   },
   soldOutBadge: {
-    backgroundColor: COLORS.amberTint,
+    backgroundColor: COLORS.dangerTint,
+    borderWidth: 1,
+    borderColor: '#FECACA',
     paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 4,
+    paddingVertical: 2,
+    borderRadius: 5,
   },
   soldOutBadgeText: {
     fontSize: 9,
-    color: COLORS.amber,
-    ...FONTS.bold,
+    color: COLORS.danger,
+    ...FONTS.heavy,
+    letterSpacing: 0.4,
   },
   bottomRow: {
     flexDirection: 'row',

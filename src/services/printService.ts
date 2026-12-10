@@ -2,6 +2,7 @@ import { Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Order, CartItem } from '../types';
 import { formatTime } from './storage';
+import { syncSettingsToSupabase } from './supabaseSyncService';
 
 export const AUTOPRINT_STORAGE_KEY = '@koji_autoprint_kot';
 export const PAPER_WIDTH_STORAGE_KEY = '@koji_paper_width';
@@ -41,6 +42,7 @@ export async function getPaperWidthPreference(): Promise<number> {
 export async function setPaperWidthPreference(width: 48 | 32): Promise<void> {
   try {
     await AsyncStorage.setItem(PAPER_WIDTH_STORAGE_KEY, String(width));
+    void syncSettingsToSupabase();
   } catch {}
 }
 
@@ -1105,5 +1107,6 @@ export async function getAutoPrintPreference(): Promise<boolean> {
 export async function setAutoPrintPreference(enabled: boolean): Promise<void> {
   try {
     await AsyncStorage.setItem(AUTOPRINT_STORAGE_KEY, enabled ? 'true' : 'false');
+    void syncSettingsToSupabase();
   } catch {}
 }

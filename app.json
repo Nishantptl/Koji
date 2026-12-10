@@ -2,7 +2,7 @@
   "expo": {
     "name": "Kōji",
     "slug": "koji",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "light",
@@ -16,7 +16,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.niishhh.kojipos",
-      "versionCode": 10,
+      "versionCode": 12,
       "permissions": [
         "READ_CONTACTS",
         "WRITE_CONTACTS",

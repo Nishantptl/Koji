@@ -31,9 +31,23 @@ import {
   OrderDiscountInput,
 } from '../types';
 import defaultMenuSeed from '../data/menu.json';
+import {
+  insertMenuItemInCategoryOrder,
+  normalizeMenuCategory,
+} from './orderMerge';
+import {
+  syncMenuItemDeleteToSupabase,
+  syncMenuItemsToSupabase,
+  syncOrderDeletesToSupabase,
+  syncOrderToSupabase,
+  syncSettingsToSupabase,
+} from './supabaseSyncService';
+
+export { insertMenuItemInCategoryOrder };
 
 const STORAGE_KEY = 'koji_orders_cache';
 const MENU_STORAGE_KEY = 'koji_menu_cache';
+export const MENU_ORDER_NORMALIZED_KEY = '@koji_menu_order_normalized_v1';
 const PAYMENT_QR_STORAGE_KEY = '@koji_payment_qr';
 export const UPI_CONFIG_STORAGE_KEY = '@koji_upi_config';
 export const LAST_ACTIVE_DATE_KEY = '@koji_last_active_date';
@@ -56,6 +70,7 @@ export const getUpiConfig = async (): Promise<UpiConfig> => {
 
 export const saveUpiConfig = async (config: UpiConfig): Promise<void> => {
   await AsyncStorage.setItem(UPI_CONFIG_STORAGE_KEY, JSON.stringify(config));
+  void syncSettingsToSupabase();
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   } catch { }
@@ -71,6 +86,7 @@ export const getPaymentQrUri = async (): Promise<string | null> => {
 
 export const savePaymentQrUri = async (uri: string): Promise<void> => {
   await AsyncStorage.setItem(PAYMENT_QR_STORAGE_KEY, uri);
+  void syncSettingsToSupabase();
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   } catch { }
@@ -78,6 +94,7 @@ export const savePaymentQrUri = async (uri: string): Promise<void> => {
 
 export const resetPaymentQrUri = async (): Promise<void> => {
   await AsyncStorage.removeItem(PAYMENT_QR_STORAGE_KEY);
+  void syncSettingsToSupabase();
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
   } catch { }
@@ -381,6 +398,62 @@ export const formatCurrency = (amount: number): string => {
 // ==========================================
 
 /**
+ * Re-orders previously saved custom Veg items (e.g. "Veg Tempura" appended after Non-Veg Sushi)
+ * without globally re-sorting alternating Veg/Chicken pairs in categories like Wok & Crisp
+ * or Rice & Noodles.
+ */
+export const normalizeSavedMenuOrder = (
+  items: MenuItem[]
+): { items: MenuItem[]; changed: boolean } => {
+  let working = [...items];
+
+  // 1. Ensure all Veg Sushi items sit before Non-Veg Sushi items (preserving relative order in each group)
+  const sushiIndices: number[] = [];
+  const sushiItems: MenuItem[] = [];
+  for (let i = 0; i < working.length; i++) {
+    if (normalizeMenuCategory(working[i].category) === 'sushi') {
+      sushiIndices.push(i);
+      sushiItems.push(working[i]);
+    }
+  }
+
+  if (sushiItems.length > 0) {
+    const orderedSushi = [
+      ...sushiItems.filter((item) => item.isVeg === true),
+      ...sushiItems.filter((item) => item.isVeg !== true),
+    ];
+    sushiIndices.forEach((slotIdx, idx) => {
+      working[slotIdx] = orderedSushi[idx];
+    });
+  }
+
+  // 2. For other categories, relocate previously appended custom Veg dishes (`dish_*`)
+  // immediately after the last Veg item in their category while leaving seed pairs untouched.
+  const customVegDishesToRelocate: MenuItem[] = [];
+  working = working.filter((item) => {
+    const isCustomVegOutsideSushi =
+      item.id.startsWith('dish_') &&
+      item.isVeg === true &&
+      normalizeMenuCategory(item.category) !== 'sushi';
+    if (isCustomVegOutsideSushi) {
+      customVegDishesToRelocate.push(item);
+      return false;
+    }
+    return true;
+  });
+
+  for (const dish of customVegDishesToRelocate) {
+    working = insertMenuItemInCategoryOrder(working, dish);
+  }
+
+  const changed =
+    working.length !== items.length ||
+    working.some((item, idx) => item.id !== items[idx]?.id);
+
+  return { items: working, changed };
+};
+
+/**
  * Reads all menu items from AsyncStorage, seeding from menu.json on first launch.
  */
 export const getMenuItems = async (): Promise<MenuItem[]> => {
@@ -393,14 +466,16 @@ export const getMenuItems = async (): Promise<MenuItem[]> => {
         isAvailable: m.isAvailable ?? true,
       }));
       await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(initial));
+      await AsyncStorage.setItem(MENU_ORDER_NORMALIZED_KEY, 'true');
       return initial;
     }
     const parsed = JSON.parse(json);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      const existingItems: MenuItem[] = parsed.map((item: any) => ({
+      let existingItems: MenuItem[] = parsed.map((item: any) => ({
         ...item,
         isAvailable: item.isAvailable ?? true,
       }));
+      let shouldPersist = false;
 
       // Automatically merge missing default seed items (e.g. Diet Coke, Water Bottle)
       // without overwriting existing customized dishes, prices, or availability
@@ -415,9 +490,24 @@ export const getMenuItems = async (): Promise<MenuItem[]> => {
         }));
 
       if (missingSeedItems.length > 0) {
-        const merged = [...existingItems, ...missingSeedItems];
-        await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(merged));
-        return merged;
+        for (const seedItem of missingSeedItems) {
+          existingItems = insertMenuItemInCategoryOrder(existingItems, seedItem);
+        }
+        shouldPersist = true;
+      }
+
+      const isNormalizedFlag = await AsyncStorage.getItem(MENU_ORDER_NORMALIZED_KEY);
+      if (isNormalizedFlag !== 'true') {
+        const normalized = normalizeSavedMenuOrder(existingItems);
+        if (normalized.changed) {
+          existingItems = normalized.items;
+          shouldPersist = true;
+        }
+        await AsyncStorage.setItem(MENU_ORDER_NORMALIZED_KEY, 'true');
+      }
+
+      if (shouldPersist) {
+        await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(existingItems));
       }
 
       return existingItems;
@@ -433,11 +523,15 @@ export const getMenuItems = async (): Promise<MenuItem[]> => {
  * Adds a new dish to the local menu.
  */
 export const resetMenuToDefault = async (): Promise<MenuItem[]> => {
+  const nowIso = new Date().toISOString();
   const seed: MenuItem[] = (defaultMenuSeed as MenuItem[]).map((m) => ({
     ...m,
     isAvailable: m.isAvailable ?? true,
+    updatedAt: nowIso,
   }));
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(seed));
+  await AsyncStorage.setItem(MENU_ORDER_NORMALIZED_KEY, 'true');
+  void syncMenuItemsToSupabase(seed);
   return seed;
 };
 
@@ -445,33 +539,18 @@ export const addMenuItem = async (
   dish: Omit<MenuItem, 'id'>
 ): Promise<MenuItem> => {
   const items = await getMenuItems();
+  const nowIso = new Date().toISOString();
   const newItem: MenuItem = {
     ...dish,
     id: `dish_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
     isAvailable: dish.isAvailable ?? true,
+    updatedAt: nowIso,
   };
 
-  const targetCategory = (newItem.category || '').trim().toLowerCase();
-  let lastIndex = -1;
-  for (let i = items.length - 1; i >= 0; i--) {
-    if ((items[i].category || '').trim().toLowerCase() === targetCategory) {
-      lastIndex = i;
-      break;
-    }
-  }
-
-  let updated: MenuItem[];
-  if (lastIndex !== -1) {
-    updated = [
-      ...items.slice(0, lastIndex + 1),
-      newItem,
-      ...items.slice(lastIndex + 1),
-    ];
-  } else {
-    updated = [...items, newItem];
-  }
+  const updated = insertMenuItemInCategoryOrder(items, newItem);
 
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(updated));
+  void syncMenuItemsToSupabase(updated);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -489,8 +568,25 @@ export const updateMenuItem = async (
   item: MenuItem
 ): Promise<MenuItem[]> => {
   const items = await getMenuItems();
-  const updated = items.map((i) => (i.id === item.id ? item : i));
+  const existing = items.find((i) => i.id === item.id);
+  const itemWithTimestamp: MenuItem = {
+    ...item,
+    updatedAt: new Date().toISOString(),
+  };
+  const needsReposition =
+    existing &&
+    (normalizeMenuCategory(existing.category) !== normalizeMenuCategory(itemWithTimestamp.category) ||
+      existing.isVeg !== itemWithTimestamp.isVeg);
+
+  const updated = needsReposition
+    ? insertMenuItemInCategoryOrder(
+        items.filter((i) => i.id !== itemWithTimestamp.id),
+        itemWithTimestamp
+      )
+    : items.map((i) => (i.id === itemWithTimestamp.id ? itemWithTimestamp : i));
+
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(updated));
+  void syncMenuItemsToSupabase(updated);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -508,10 +604,12 @@ export const toggleItemAvailability = async (
   id: string
 ): Promise<MenuItem[]> => {
   const items = await getMenuItems();
+  const nowIso = new Date().toISOString();
   const updated = items.map((i) =>
-    i.id === id ? { ...i, isAvailable: !(i.isAvailable ?? true) } : i
+    i.id === id ? { ...i, isAvailable: !(i.isAvailable ?? true), updatedAt: nowIso } : i
   );
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(updated));
+  void syncMenuItemsToSupabase(updated);
 
   try {
     await Haptics.selectionAsync();
@@ -529,6 +627,7 @@ export const deleteMenuItem = async (id: string): Promise<MenuItem[]> => {
   const items = await getMenuItems();
   const updated = items.filter((i) => i.id !== id);
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(updated));
+  void syncMenuItemDeleteToSupabase(id).then(() => syncMenuItemsToSupabase(updated));
   return updated;
 };
 
@@ -628,9 +727,14 @@ const normalizeOrder = (order: any): Order => {
         ? 'Parcel'
         : order.orderType || 'Dine-in',
     discountPercent: typeof order.discountPercent === 'number' ? order.discountPercent : undefined,
-    status: (order.status === 'cancelled' || order.status === 'Cancelled')
-      ? 'Cancelled'
-      : (order.status === 'completed' ? 'completed' : 'preparing'),
+    status: (() => {
+      const s = String(order.status || 'preparing').trim().toLowerCase();
+      if (s === 'cancelled') return 'Cancelled';
+      if (s === 'completed' || s === 'delivered' || s === 'served' || s === 'ready') {
+        return 'completed';
+      }
+      return 'preparing';
+    })(),
     paymentStatus,
     subtotal,
     discount,
@@ -747,6 +851,7 @@ export const saveOrder = async (orderData: OrderInput): Promise<Order> => {
         ? 'Car'
         : 'Dine-in';
 
+  const nowIso = new Date().toISOString();
   const newOrder: Order = {
     ...orderData,
     orderType,
@@ -763,7 +868,9 @@ export const saveOrder = async (orderData: OrderInput): Promise<Order> => {
     cashPaid,
     id: `koji_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     token,
-    timestamp: new Date().toISOString(),
+    timestamp: nowIso,
+    createdAt: nowIso,
+    updatedAt: nowIso,
     status: orderData.status || 'preparing',
     paymentStatus,
     paymentMethod: orderData.paymentMethod || undefined,
@@ -772,6 +879,7 @@ export const saveOrder = async (orderData: OrderInput): Promise<Order> => {
 
   const updatedOrders = [newOrder, ...existingOrders];
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  void syncOrderToSupabase(newOrder);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -890,6 +998,8 @@ export const saveExpressDrinkSale = async (
     id: `koji_drink_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
     token: 'QD',
     timestamp: nowIso,
+    createdAt: nowIso,
+    updatedAt: nowIso,
     completedAt: nowIso,
     status: 'completed',
     customerName: 'Quick Drink',
@@ -912,6 +1022,7 @@ export const saveExpressDrinkSale = async (
 
   const updatedOrders = [newOrder, ...existingOrders];
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  void syncOrderToSupabase(newOrder);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -991,11 +1102,23 @@ export const getTodayShiftDrinkItemCounts = async (): Promise<Record<string, num
   return counts;
 };
 
+const persistUpdatedOrderAndSync = async (
+  updatedOrders: Order[],
+  changedOrderId: string
+): Promise<void> => {
+  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  const changed = updatedOrders.find((o) => o.id === changedOrderId);
+  if (changed) {
+    void syncOrderToSupabase(changed);
+  }
+};
+
 export const updateOrderStatus = async (
   orderId: string,
   status: OrderStatus
 ): Promise<Order[]> => {
   const existingOrders = await getOrders();
+  const nowIso = new Date().toISOString();
   const updatedOrders = existingOrders.map((order) => {
     if (order.id === orderId) {
       const isCompleted = status === 'completed';
@@ -1011,13 +1134,14 @@ export const updateOrderStatus = async (
         ...order,
         items: updatedItems,
         status,
-        completedAt: isCompleted ? new Date().toISOString() : undefined,
+        completedAt: isCompleted ? nowIso : undefined,
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1038,6 +1162,7 @@ export const updateOrderItemStatus = async (
   itemStatus: ItemStatus
 ): Promise<Order[]> => {
   const existingOrders = await getOrders();
+  const nowIso = new Date().toISOString();
   const updatedOrders = existingOrders.map((order) => {
     if (order.id === orderId) {
       const newItems = [...order.items];
@@ -1082,14 +1207,15 @@ export const updateOrderItemStatus = async (
         paymentStatus: newPaymentStatus,
         status: shouldAutoComplete ? 'completed' : order.status,
         completedAt: shouldAutoComplete
-          ? order.completedAt || new Date().toISOString()
+          ? order.completedAt || nowIso
           : order.completedAt,
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1110,6 +1236,7 @@ export const incrementItemServedQuantity = async (
   itemIndex: number
 ): Promise<Order[]> => {
   const existingOrders = await getOrders();
+  const nowIso = new Date().toISOString();
   const updatedOrders = existingOrders.map((order) => {
     if (order.id === orderId) {
       const newItems = [...order.items];
@@ -1165,14 +1292,15 @@ export const incrementItemServedQuantity = async (
         paymentStatus: newPaymentStatus,
         status: shouldAutoComplete ? 'completed' : order.status,
         completedAt: shouldAutoComplete
-          ? order.completedAt || new Date().toISOString()
+          ? order.completedAt || nowIso
           : order.completedAt,
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
 
   try {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1325,12 +1453,13 @@ export const updateOrderPayment = async (
         paymentStatus,
         paymentMethod: effectiveMethod,
         payments: updatedPayments,
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1352,6 +1481,7 @@ export const updateOrderItems = async (
   orderNotes?: string
 ): Promise<Order[]> => {
   const existingOrders = await getOrders();
+  const nowIso = new Date().toISOString();
   const updatedOrders = existingOrders.map((order) => {
     if (order.id === orderId) {
       // Group base items first and add-on items strictly below
@@ -1422,12 +1552,13 @@ export const updateOrderItems = async (
         completedAt: isPreparing ? undefined : order.completedAt,
         paymentStatus: newPaymentStatus,
         notified: hadNewItems ? false : order.notified,
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1569,12 +1700,13 @@ export const cancelOrderItemWithRefund = async (
           allItemsDone && balanceDue <= 0
             ? order.completedAt || nowIso
             : order.completedAt,
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1593,6 +1725,7 @@ export const cancelFullOrder = async (
   cancelReason?: string
 ): Promise<Order[]> => {
   const existingOrders = await getOrders();
+  const nowIso = new Date().toISOString();
   const updatedOrders = existingOrders.map((order) => {
     if (order.id === orderId) {
       const currentUpi = getOrderUpiPaid(order);
@@ -1629,12 +1762,13 @@ export const cancelFullOrder = async (
         refundedUpi,
         refundedCash,
         cancelReason: cancelReason || order.cancelReason || 'Cancelled by staff',
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -1654,6 +1788,7 @@ export const updateOrderItemsWithRefund = async (
   cancelReason?: string
 ): Promise<Order[]> => {
   const existingOrders = await getOrders();
+  const nowIso = new Date().toISOString();
 
   const updatedOrders = existingOrders.map((order) => {
     if (order.id === orderId) {
@@ -1752,12 +1887,13 @@ export const updateOrderItemsWithRefund = async (
         completedAt: isPreparing ? undefined : order.completedAt,
         paymentStatus: newPaymentStatus,
         notified: hadNewItems ? false : order.notified,
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
 
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1787,12 +1923,12 @@ export const markOrderItemsAsPrinted = async (
         }
         return item;
       });
-      return { ...order, items: updatedItems };
+      return { ...order, items: updatedItems, updatedAt: nowIso };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
   return updatedOrders;
 };
 
@@ -1835,12 +1971,13 @@ export const markOrderItemNotified = async (
         items: updatedItems,
         notified: allActiveNotified ? true : order.notified,
         notifiedAt: allActiveNotified ? (order.notifiedAt || nowIso) : order.notifiedAt,
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
   return updatedOrders;
 };
 
@@ -1872,12 +2009,13 @@ export const markOrderNotified = async (orderId: string): Promise<Order[]> => {
         items: updatedItems,
         notified: true,
         notifiedAt: nowIso,
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
   return updatedOrders;
 };
 
@@ -1905,19 +2043,24 @@ export const markSpecificItemsNotified = async (
         items: updatedItems,
         notified: true,
         notifiedAt: order.notifiedAt || nowIso,
+        updatedAt: nowIso,
       };
     }
     return order;
   });
 
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedOrders));
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
   return updatedOrders;
 };
 
 export const clearTodayOrders = async (): Promise<void> => {
   const existingOrders = await getOrders();
+  const removedIds = existingOrders
+    .filter((o) => isOrderFromToday(o.timestamp))
+    .map((o) => o.id);
   const pastOrders = existingOrders.filter((o) => !isOrderFromToday(o.timestamp));
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(pastOrders));
+  void syncOrderDeletesToSupabase(removedIds);
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
   } catch {
@@ -1926,7 +2069,10 @@ export const clearTodayOrders = async (): Promise<void> => {
 };
 
 export const clearAllOrders = async (): Promise<void> => {
+  const existingOrders = await getOrders();
+  const removedIds = existingOrders.map((o) => o.id);
   await AsyncStorage.removeItem(STORAGE_KEY);
+  void syncOrderDeletesToSupabase(removedIds);
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
   } catch {
@@ -2743,6 +2889,7 @@ export const setContactSyncAccount = async (
     } else {
       await AsyncStorage.setItem(CONTACT_SYNC_ACCOUNT_KEY, JSON.stringify(account));
     }
+    void syncSettingsToSupabase();
   } catch { }
 };
 
@@ -3068,6 +3215,51 @@ export const calculateStationWaitEstimate = (count: number): StationWaitEstimate
   };
 };
 
+const COMPLETED_OR_CLOSED_STATUSES = new Set([
+  'completed',
+  'cancelled',
+  'delivered',
+  'served',
+  'ready',
+]);
+
+const ACTIVE_KITCHEN_STATUSES = new Set(['pending', 'preparing']);
+
+/**
+ * Returns true strictly for today's active kitchen orders (excludes completed,
+ * delivered, served, ready, cancelled, express drink sales, and previous days' orders).
+ */
+export const isActiveKitchenOrderToday = (order: Order): boolean => {
+  if (!order || !isOrderFromToday(order.timestamp)) {
+    return false;
+  }
+  if (order.isExpressDrink || order.token === 'QD') {
+    return false;
+  }
+  const normalizedStatus = String(order.status || 'preparing').trim().toLowerCase();
+  if (COMPLETED_OR_CLOSED_STATUSES.has(normalizedStatus)) {
+    return false;
+  }
+  return ACTIVE_KITCHEN_STATUSES.has(normalizedStatus);
+};
+
+/**
+ * Returns remaining unserved quantity for an active kitchen item (0 if completed/served/cancelled).
+ */
+export const getPendingItemQuantity = (item: CartItem): number => {
+  if (!item) return 0;
+  const itemStatus = String(item.status || 'pending').trim().toLowerCase();
+  if (COMPLETED_OR_CLOSED_STATUSES.has(itemStatus)) {
+    return 0;
+  }
+  const qty = typeof item.quantity === 'number' ? item.quantity : 0;
+  const served =
+    typeof item.servedQuantity === 'number'
+      ? item.servedQuantity
+      : ((item as any).servedCount || 0);
+  return Math.max(0, qty - Math.max(0, served));
+};
+
 export const calculateAllWaitEstimates = async (options?: {
   ordersOverride?: Order[];
   menuItemsOverride?: MenuItem[];
@@ -3075,12 +3267,7 @@ export const calculateAllWaitEstimates = async (options?: {
   const orders = options?.ordersOverride || (await getOrders());
   const menuItems = options?.menuItemsOverride || (await getMenuItems());
 
-  const activeOrders = orders.filter((o) => {
-    if ((o as any).status === 'cancelled' || o.status === 'Cancelled' || o.status === 'completed') {
-      return false;
-    }
-    return true;
-  });
+  const activeOrders = orders.filter(isActiveKitchenOrderToday);
 
   let pendingVegSushi = 0;
   let pendingNonVegSushi = 0;
@@ -3089,13 +3276,7 @@ export const calculateAllWaitEstimates = async (options?: {
   for (const order of activeOrders) {
     if (!Array.isArray(order.items)) continue;
     for (const item of order.items) {
-      if (item.status === 'cancelled' || item.status === 'completed') continue;
-
-      const served =
-        typeof item.servedQuantity === 'number'
-          ? item.servedQuantity
-          : ((item as any).servedCount || 0);
-      const pending = Math.max(0, (item.quantity || 0) - served);
+      const pending = getPendingItemQuantity(item);
       if (pending <= 0) continue;
 
       if (isSushiItem(item, menuItems)) {
@@ -3170,6 +3351,7 @@ export const getSushiWaitOffset = async (): Promise<number> => {
 export const setSushiWaitOffset = async (offset: number): Promise<void> => {
   try {
     await AsyncStorage.setItem(SUSHI_WAIT_OFFSET_KEY, offset.toString());
+    void syncSettingsToSupabase();
   } catch { }
 };
 
@@ -3191,26 +3373,14 @@ export const calculateSushiWaitEstimate = async (
   const orders = ordersOverride || (await getOrders());
   const menuItems = menuItemsOverride || (await getMenuItems());
 
-  const activeOrders = orders.filter((o) => {
-    if ((o as any).status === 'cancelled' || o.status === 'Cancelled' || o.status === 'completed') {
-      return false;
-    }
-    return true;
-  });
+  const activeOrders = orders.filter(isActiveKitchenOrderToday);
 
   let pendingSushiCount = 0;
   for (const order of activeOrders) {
     if (!Array.isArray(order.items)) continue;
     for (const item of order.items) {
-      if (item.status === 'cancelled' || item.status === 'completed') continue;
       if (!isSushiItem(item, menuItems)) continue;
-
-      const served =
-        typeof item.servedQuantity === 'number'
-          ? item.servedQuantity
-          : ((item as any).servedCount || 0);
-      const pending = Math.max(0, (item.quantity || 0) - served);
-      pendingSushiCount += pending;
+      pendingSushiCount += getPendingItemQuantity(item);
     }
   }
 
@@ -3322,6 +3492,7 @@ export const getKitchenWaitOffset = async (): Promise<number> => {
 export const setKitchenWaitOffset = async (offset: number): Promise<void> => {
   try {
     await AsyncStorage.setItem(KITCHEN_WAIT_OFFSET_KEY, offset.toString());
+    void syncSettingsToSupabase();
   } catch { }
 };
 
@@ -3343,26 +3514,14 @@ export const calculateKitchenWaitEstimate = async (
   const orders = ordersOverride || (await getOrders());
   const menuItems = menuItemsOverride || (await getMenuItems());
 
-  const activeOrders = orders.filter((o) => {
-    if ((o as any).status === 'cancelled' || o.status === 'Cancelled' || o.status === 'completed') {
-      return false;
-    }
-    return true;
-  });
+  const activeOrders = orders.filter(isActiveKitchenOrderToday);
 
   let pendingKitchenCount = 0;
   for (const order of activeOrders) {
     if (!Array.isArray(order.items)) continue;
     for (const item of order.items) {
-      if (item.status === 'cancelled' || item.status === 'completed') continue;
       if (!isKitchenItem(item, menuItems)) continue;
-
-      const served =
-        typeof item.servedQuantity === 'number'
-          ? item.servedQuantity
-          : ((item as any).servedCount || 0);
-      const pending = Math.max(0, (item.quantity || 0) - served);
-      pendingKitchenCount += pending;
+      pendingKitchenCount += getPendingItemQuantity(item);
     }
   }
 

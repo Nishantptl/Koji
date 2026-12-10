@@ -52,16 +52,24 @@ import {
   getTodayShiftDrinkCounts,
 } from '../services/storage';
 import { printStationKots } from '../services/printService';
+import {
+  subscribeToOrdersSync,
+  subscribeToSettingsSync,
+} from '../services/supabaseSyncService';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
 
 interface TakeOrderScreenProps {
   onOrderSaved?: () => void;
   menuRefreshTrigger?: number;
+  ordersRefreshTrigger?: number;
+  isActive?: boolean;
 }
 
 export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
   onOrderSaved,
   menuRefreshTrigger,
+  ordersRefreshTrigger,
+  isActive = true,
 }) => {
   // Operational safeguard: Prevent screen dimming/sleeping during active counter shift
   useKeepAwake();
@@ -216,8 +224,9 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
     return waitEstimates.kitchen.compactRange || '0m';
   }, [kitchenCartEstimate, waitEstimates.kitchen]);
 
-  // Refresh wait estimate on initial mount & menuRefreshTrigger (e.g. tab focus)
+  // Refresh wait estimate whenever menu, orders, or tab active status changes
   useEffect(() => {
+    if (!isActive) return;
     let isMounted = true;
     calculateAllWaitEstimates({ menuItemsOverride: menuItems })
       .then((ests) => {
@@ -230,15 +239,16 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [menuItems, menuRefreshTrigger]);
+  }, [menuItems, menuRefreshTrigger, ordersRefreshTrigger, isActive]);
 
-  // Periodic safeguard refresh every 5s while on Take Order screen
+  // Periodic safeguard tick every 15s while Take Order screen is active
   useEffect(() => {
+    if (!isActive) return;
     const timer = setInterval(() => {
       refreshWaitEstimates();
-    }, 5000);
+    }, 15000);
     return () => clearInterval(timer);
-  }, [refreshWaitEstimates]);
+  }, [refreshWaitEstimates, isActive]);
 
   // Load next sequential token
   const refreshNextToken = useCallback(async () => {
@@ -283,6 +293,23 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
     };
   }, [refreshNextToken, refreshWaitEstimates, refreshShiftDrinks]);
 
+  // Live Realtime recalculation when another device updates orders or wait settings
+  useEffect(() => {
+    const unsubOrders = subscribeToOrdersSync(() => {
+      refreshNextToken();
+      refreshWaitEstimates();
+      refreshShiftDrinks();
+    });
+    const unsubSettings = subscribeToSettingsSync(() => {
+      refreshWaitEstimates();
+    });
+
+    return () => {
+      unsubOrders();
+      unsubSettings();
+    };
+  }, [refreshNextToken, refreshWaitEstimates, refreshShiftDrinks]);
+
   useEffect(() => {
     let isMounted = true;
     Promise.all([getNextToken(), getMenuItems(), getTodayShiftDrinkCounts()])
@@ -298,9 +325,10 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [menuRefreshTrigger]);
+  }, [menuRefreshTrigger, ordersRefreshTrigger, isActive]);
 
-  // Filtered menu items based strictly on search query (category chips removed)
+  // Filtered menu items based on search query, moving sold-out dishes to the bottom
+  // while preserving exact category/Veg/pair order among in-stock items.
   const filteredItems = useMemo(() => {
     let items = menuItems;
 
@@ -315,7 +343,9 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
       );
     }
 
-    return items;
+    const inStock = items.filter((item) => item.isAvailable !== false);
+    const soldOut = items.filter((item) => item.isAvailable === false);
+    return [...inStock, ...soldOut];
   }, [menuItems, searchQuery]);
 
   const handleClearCart = () => {
