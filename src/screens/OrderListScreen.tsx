@@ -59,6 +59,8 @@ import {
   formatDateClean,
   isOrderFromToday,
   isOrderUnpaid,
+  isOrderSettledPaid,
+  getOrderAmountPaid,
   recalculateOrderTotal,
 } from '../services/storage';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
@@ -208,8 +210,9 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
 
   // Mark full order done with unpaid rush safeguard
   const handleMarkOrderDone = async (order: Order) => {
-    const dueAmount = Math.max(0, order.totalAmount - (order.paidAmount || order.amountPaid || 0));
-    const isPaid = Boolean(order.isPaid ?? (order.paymentStatus === 'Completed' && dueAmount === 0));
+    const paidAmount = getOrderAmountPaid(order);
+    const dueAmount = Math.max(0, order.totalAmount - paidAmount);
+    const isPaid = isOrderSettledPaid(order) && dueAmount === 0;
 
     // If unpaid or due amount > 0, do not mark done; open KojiConfirmModal safeguard
     if (!isPaid || dueAmount > 0) {
@@ -517,13 +520,9 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
           );
         });
 
-      const paidAmount = typeof order.paidAmount === 'number'
-        ? order.paidAmount
-        : (typeof order.amountPaid === 'number'
-          ? order.amountPaid
-          : (order.paymentStatus === 'Completed' ? order.totalAmount : 0));
+      const paidAmount = getOrderAmountPaid(order);
       const dueAmount = Math.max(0, order.totalAmount - paidAmount);
-      const isPaid = Boolean(order.isPaid ?? (order.paymentStatus === 'Completed' && dueAmount === 0));
+      const isPaid = isOrderSettledPaid(order) && dueAmount === 0;
 
       // Edge case 1: If this tap finishes the final remaining dish AND (!isPaid || dueAmount > 0)
       if (willAllActiveBeDone && (!isPaid || dueAmount > 0)) {

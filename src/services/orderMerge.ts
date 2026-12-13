@@ -1,4 +1,17 @@
-import { MenuItem, Order } from '../types';
+import { AvailabilityStatus, MenuItem, Order } from '../types';
+
+/**
+ * Formats a Date or ISO timestamp into local device `YYYY-MM-DD` (never UTC),
+ * ensuring late-night / IST evening shifts never roll over prematurely.
+ */
+export function getLocalDateKey(input: Date | string = new Date()): string {
+  const d = typeof input === 'string' ? new Date(input) : input;
+  if (isNaN(d.getTime())) return '';
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
 
 export function toEpochMs(iso?: string | null): number {
   if (!iso || typeof iso !== 'string') return 0;
@@ -107,8 +120,72 @@ export function parseOrdersJson(raw?: string | null): Order[] {
   }
 }
 
+/**
+ * Single source of truth for whether an order's bill is settled / paid.
+ * Recognizes `'Paid'`, `'paid'`, `'Completed'`, `isPaid === true`,
+ * completed orders without an explicit unpaid/partial/refunded status,
+ * or completed orders with a recorded payment method.
+ */
+export function isOrderSettledPaid(order: Partial<Order>): boolean {
+  const ps = String(order.paymentStatus || '').trim().toLowerCase();
+  if (ps === 'refunded' || ps === 'unpaid' || ps === 'partial') {
+    return false;
+  }
+  if (order.isPaid === true || ps === 'paid' || ps === 'completed') {
+    return true;
+  }
+
+  const orderStatus = String(order.status || '').trim().toLowerCase();
+  const hasCompletedStatus =
+    orderStatus === 'completed' || orderStatus === 'delivered';
+  if (!hasCompletedStatus) {
+    return false;
+  }
+
+  // If explicitly flagged unpaid (e.g. "Mark Done Keep Unpaid" or toggled to Pending)
+  // without a payment method, keep it pending.
+  if (order.isPaid === false && !order.paymentMethod) {
+    return false;
+  }
+
+  return true;
+}
+
 export function normalizeMenuCategory(category?: string): string {
   return (category || '').trim().toLowerCase();
+}
+
+export function isAvailabilityStatus(val: unknown): val is AvailabilityStatus {
+  return val === 'available' || val === 'sold_out' || val === 'off_menu';
+}
+
+/**
+ * Resolves the 3-state availability status (`available` | `sold_out` | `off_menu`),
+ * falling back cleanly to `isAvailable === false ? 'sold_out' : 'available'` for legacy items.
+ */
+export function getMenuItemAvailabilityStatus(
+  item?: Pick<MenuItem, 'availabilityStatus' | 'isAvailable'> | null
+): AvailabilityStatus {
+  if (!item) return 'available';
+  if (isAvailabilityStatus(item.availabilityStatus)) {
+    return item.availabilityStatus;
+  }
+  return item.isAvailable === false ? 'sold_out' : 'available';
+}
+
+/**
+ * Returns a copy of `item` with `availabilityStatus` and legacy `isAvailable` synchronized.
+ */
+export function withSyncedAvailability<T extends MenuItem>(
+  item: T,
+  explicitStatus?: AvailabilityStatus
+): T {
+  const status = explicitStatus ?? getMenuItemAvailabilityStatus(item);
+  return {
+    ...item,
+    availabilityStatus: status,
+    isAvailable: status === 'available',
+  };
 }
 
 /**

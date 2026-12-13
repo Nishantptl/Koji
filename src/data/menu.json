@@ -19,6 +19,15 @@
   },
   {
     "id": "sushi-3",
+    "name": "Veg Tempura",
+    "price": 550,
+    "category": "Sushi",
+    "isVeg": true,
+    "description": "Golden, crispy tempura veggies wrapped in sushi rice with fresh greens and a delicious crunch in every bite (Crispy - Cheesy - Fresh)",
+    "imageUrl": "https://images.unsplash.com/photo-1611143669185-af224c5e3252?w=300&q=80"
+  },
+  {
+    "id": "sushi-4",
     "name": "Crispy Chicken",
     "price": 400,
     "category": "Sushi",
@@ -27,7 +36,16 @@
     "imageUrl": "https://images.unsplash.com/photo-1611143669185-af224c5e3252?w=300&q=80"
   },
   {
-    "id": "sushi-4",
+    "id": "sushi-5",
+    "name": "Spicy Black Chicken",
+    "price": 550,
+    "category": "Sushi",
+    "isVeg": false,
+    "description": "A bold fusion of juicy chicken, spicy black bean sauce and fresh crunch in every bite (Spicy - Umami - Juicy)",
+    "imageUrl": "https://images.unsplash.com/photo-1611143669185-af224c5e3252?w=300&q=80"
+  },
+  {
+    "id": "sushi-6",
     "name": "Prawn Tempura",
     "price": 500,
     "category": "Sushi",
@@ -36,7 +54,7 @@
     "imageUrl": "https://images.unsplash.com/photo-1563245372-f21724e3856d?w=300&q=80"
   },
   {
-    "id": "sushi-5",
+    "id": "sushi-7",
     "name": "California Crab",
     "price": 500,
     "category": "Sushi",
@@ -45,7 +63,7 @@
     "imageUrl": "https://images.unsplash.com/photo-1553621042-f6e147245754?w=300&q=80"
   },
   {
-    "id": "sushi-6",
+    "id": "sushi-8",
     "name": "Double Salmon Roll",
     "price": 999,
     "category": "Sushi",

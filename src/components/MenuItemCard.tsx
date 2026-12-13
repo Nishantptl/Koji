@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Image, StyleSheet, StyleProp, ViewStyle } from 'react-native';
-import { Plus, Minus, Utensils, Ban } from 'lucide-react-native';
+import { Plus, Minus, Utensils, Ban, PauseCircle } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { MenuItem } from '../types';
+import { getMenuItemAvailabilityStatus } from '../services/orderMerge';
 import { VegBadge } from './VegBadge';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import { COLORS, FONTS, SPACING } from '../constants/theme';
@@ -12,6 +13,7 @@ interface MenuItemCardProps {
   quantity: number;
   onIncrement: (item: MenuItem) => void;
   onDecrement: (item: MenuItem) => void;
+  onOffMenuPress?: (item: MenuItem) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -20,11 +22,15 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
   quantity,
   onIncrement,
   onDecrement,
+  onOffMenuPress,
   style,
 }) => {
   const { isTablet } = useResponsiveLayout();
   const isInCart = quantity > 0;
-  const isAvailable = item.isAvailable ?? true;
+  const availabilityStatus = getMenuItemAvailabilityStatus(item);
+  const isAvailable = availabilityStatus === 'available';
+  const isSoldOut = availabilityStatus === 'sold_out';
+  const isOffMenu = availabilityStatus === 'off_menu';
   const [imageError, setImageError] = useState(false);
 
   const handleMinus = (e: any) => {
@@ -39,7 +45,12 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
 
   const handlePlus = (e: any) => {
     e.stopPropagation?.();
-    if (!isAvailable) return;
+    if (!isAvailable) {
+      if (isOffMenu) {
+        onOffMenuPress?.(item);
+      }
+      return;
+    }
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch {
@@ -48,114 +59,162 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
     onIncrement(item);
   };
 
+  const handleOffMenuTap = () => {
+    if (!isOffMenu) return;
+    try {
+      Haptics.selectionAsync();
+    } catch {
+      // Ignore
+    }
+    onOffMenuPress?.(item);
+  };
+
+  const cardContent = (
+    <View style={styles.contentRow}>
+      {/* Left Column: Dish photo thumbnail (square with rounded corners, 56x56) */}
+      <View style={styles.thumbnailWrapper}>
+        {item.imageUrl && !imageError ? (
+          <Image
+            source={{ uri: item.imageUrl }}
+            style={styles.thumbnail}
+            resizeMode="cover"
+            onError={() => setImageError(true)}
+          />
+        ) : (
+          <View style={styles.thumbnailFallback}>
+            <Utensils size={18} color={COLORS.natural} />
+          </View>
+        )}
+        {isSoldOut && (
+          <View style={styles.soldOutOverlay}>
+            <Text style={styles.soldOutOverlayText}>SOLD OUT</Text>
+          </View>
+        )}
+        {isOffMenu && (
+          <View style={styles.offMenuOverlay}>
+            <Text style={styles.soldOutOverlayText}>OFF MENU</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Right Column: flex: 1, 2-line layout */}
+      <View style={styles.rightCol}>
+        {/* Top Line: Veg/Non-Veg Dot Indicator + Dish Name */}
+        <View style={styles.titleRow}>
+          <View style={styles.titleWithVeg}>
+            <VegBadge isVeg={item.isVeg} size={14} />
+            <Text
+              style={[
+                styles.name,
+                isTablet && styles.nameTablet,
+                !isAvailable && styles.textDisabled,
+              ]}
+              numberOfLines={isTablet ? 2 : 1}
+              ellipsizeMode="tail"
+            >
+              {item.name}
+            </Text>
+          </View>
+          {isSoldOut && (
+            <View style={styles.soldOutBadge}>
+              <Text style={styles.soldOutBadgeText}>SOLD OUT</Text>
+            </View>
+          )}
+          {isOffMenu && (
+            <View style={styles.offMenuBadge}>
+              <Text style={styles.offMenuBadgeText}>OFF MENU</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Bottom Line: Price on the left, + ADD or stepper on the right */}
+        <View style={styles.bottomRow}>
+          {/* Price on the left */}
+          <View style={styles.priceContainer}>
+            <Text style={[styles.priceText, !isAvailable && styles.textDisabled]}>
+              ₹{item.price}
+            </Text>
+          </View>
+
+          {/* + ADD or [- / count / +] counter pill on the right */}
+          <View style={styles.actionContainer}>
+            {isSoldOut ? (
+              <View style={styles.soldOutButton}>
+                <Ban size={11} color="#B45309" />
+                <Text style={styles.soldOutButtonText}>SOLD OUT</Text>
+              </View>
+            ) : isOffMenu ? (
+              <View style={styles.offMenuButton}>
+                <PauseCircle size={11} color="#475569" />
+                <Text style={styles.offMenuButtonText}>OFF MENU</Text>
+              </View>
+            ) : isInCart ? (
+              <View style={styles.stepperPill}>
+                <TouchableOpacity
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  style={styles.stepperButton}
+                  onPress={handleMinus}
+                  activeOpacity={0.7}
+                >
+                  <Minus size={13} color={COLORS.white} strokeWidth={2.6} />
+                </TouchableOpacity>
+
+                <Text style={styles.stepperQty}>{quantity}</Text>
+
+                <TouchableOpacity
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  style={styles.stepperButton}
+                  onPress={handlePlus}
+                  activeOpacity={0.7}
+                >
+                  <Plus size={13} color={COLORS.white} strokeWidth={2.6} />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={handlePlus}
+                style={styles.addButton}
+              >
+                <Plus size={13} color={COLORS.forest} strokeWidth={2.6} />
+                <Text style={styles.addButtonText}>ADD</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+
+  if (isOffMenu) {
+    return (
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={handleOffMenuTap}
+        style={[
+          styles.card,
+          styles.cardOffMenu,
+          isTablet && styles.cardTablet,
+          style,
+        ]}
+      >
+        {cardContent}
+      </TouchableOpacity>
+    );
+  }
+
   return (
     // Card is a View container - tapping card body does NOT trigger item addition
     <View
       style={[
         styles.card,
         isInCart && styles.cardActive,
-        !isAvailable && styles.cardDisabled,
+        isSoldOut && styles.cardDisabled,
         isTablet && styles.cardTablet,
         style,
       ]}
     >
-      <View style={styles.contentRow}>
-        {/* Left Column: Dish photo thumbnail (square with rounded corners, 56x56) */}
-        <View style={styles.thumbnailWrapper}>
-          {item.imageUrl && !imageError ? (
-            <Image
-              source={{ uri: item.imageUrl }}
-              style={styles.thumbnail}
-              resizeMode="cover"
-              onError={() => setImageError(true)}
-            />
-          ) : (
-            <View style={styles.thumbnailFallback}>
-              <Utensils size={18} color={COLORS.natural} />
-            </View>
-          )}
-          {!isAvailable && (
-            <View style={styles.soldOutOverlay}>
-              <Text style={styles.soldOutOverlayText}>SOLD OUT</Text>
-            </View>
-          )}
-        </View>
-
-        {/* Right Column: flex: 1, 2-line layout */}
-        <View style={styles.rightCol}>
-          {/* Top Line: Veg/Non-Veg Dot Indicator + Dish Name */}
-          <View style={styles.titleRow}>
-            <View style={styles.titleWithVeg}>
-              <VegBadge isVeg={item.isVeg} size={14} />
-              <Text
-                style={[
-                  styles.name,
-                  isTablet && styles.nameTablet,
-                  !isAvailable && styles.textDisabled,
-                ]}
-                numberOfLines={isTablet ? 2 : 1}
-                ellipsizeMode="tail"
-              >
-                {item.name}
-              </Text>
-            </View>
-            {!isAvailable && (
-              <View style={styles.soldOutBadge}>
-                <Text style={styles.soldOutBadgeText}>SOLD OUT</Text>
-              </View>
-            )}
-          </View>
-
-          {/* Bottom Line: Price on the left, + ADD or stepper on the right */}
-          <View style={styles.bottomRow}>
-            {/* Price on the left */}
-            <View style={styles.priceContainer}>
-              <Text style={styles.priceText}>₹{item.price}</Text>
-            </View>
-
-            {/* + ADD or [- / count / +] counter pill on the right */}
-            <View style={styles.actionContainer}>
-              {!isAvailable ? (
-                <View style={styles.soldOutButton}>
-                  <Ban size={11} color={COLORS.textMuted} />
-                  <Text style={styles.soldOutButtonText}>UNAVAIL</Text>
-                </View>
-              ) : isInCart ? (
-                <View style={styles.stepperPill}>
-                  <TouchableOpacity
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={styles.stepperButton}
-                    onPress={handleMinus}
-                    activeOpacity={0.7}
-                  >
-                    <Minus size={13} color={COLORS.white} strokeWidth={2.6} />
-                  </TouchableOpacity>
-
-                  <Text style={styles.stepperQty}>{quantity}</Text>
-
-                  <TouchableOpacity
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={styles.stepperButton}
-                    onPress={handlePlus}
-                    activeOpacity={0.7}
-                  >
-                    <Plus size={13} color={COLORS.white} strokeWidth={2.6} />
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handlePlus}
-                  style={styles.addButton}
-                >
-                  <Plus size={13} color={COLORS.forest} strokeWidth={2.6} />
-                  <Text style={styles.addButtonText}>ADD</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
-        </View>
-      </View>
+      {cardContent}
     </View>
   );
 };
@@ -186,9 +245,14 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   cardDisabled: {
-    opacity: 0.6,
-    backgroundColor: '#F3F5F1',
-    borderColor: COLORS.border,
+    opacity: 0.62,
+    backgroundColor: '#FCF8F2',
+    borderColor: '#F3DFC1',
+  },
+  cardOffMenu: {
+    opacity: 0.56,
+    backgroundColor: '#F4F6F8',
+    borderColor: '#DCE2E8',
   },
   contentRow: {
     flexDirection: 'row',
@@ -218,7 +282,13 @@ const styles = StyleSheet.create({
   },
   soldOutOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(13, 56, 30, 0.75)',
+    backgroundColor: 'rgba(180, 83, 9, 0.78)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  offMenuOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(71, 85, 105, 0.80)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -259,16 +329,30 @@ const styles = StyleSheet.create({
     color: COLORS.slate,
   },
   soldOutBadge: {
-    backgroundColor: COLORS.dangerTint,
+    backgroundColor: COLORS.amberTint,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: '#F59E0B',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 5,
   },
   soldOutBadgeText: {
     fontSize: 9,
-    color: COLORS.danger,
+    color: '#B45309',
+    ...FONTS.heavy,
+    letterSpacing: 0.4,
+  },
+  offMenuBadge: {
+    backgroundColor: '#E2E8F0',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  offMenuBadgeText: {
+    fontSize: 9,
+    color: '#475569',
     ...FONTS.heavy,
     letterSpacing: 0.4,
   },
@@ -315,12 +399,29 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.sage,
+    borderColor: '#F59E0B',
+    backgroundColor: COLORS.amberTint,
   },
   soldOutButtonText: {
     fontSize: 9.5,
-    color: COLORS.slate,
+    color: '#B45309',
+    ...FONTS.heavy,
+    letterSpacing: 0.3,
+  },
+  offMenuButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#E2E8F0',
+  },
+  offMenuButtonText: {
+    fontSize: 9.5,
+    color: '#475569',
     ...FONTS.heavy,
     letterSpacing: 0.3,
   },

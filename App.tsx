@@ -32,7 +32,10 @@ import { GoogleBackupAccount, GoogleDriveBackupMetadata } from './src/types';
 import {
   getDailyMetrics,
   checkAndHandleDailyRollover,
+  getMenuItems,
   getOrders,
+  resetStaleSoldOutItems,
+  runLegacyOrderPaymentBackfill,
 } from './src/services/storage';
 import {
   getRestorePromptDismissed,
@@ -91,8 +94,24 @@ export default function App() {
     }
   }, []);
 
-  // Start Supabase Realtime & background two-way sync on launch
+  // Start Supabase Realtime, backfill legacy orders, reset stale sold-out items, and trigger two-way sync on launch
   useEffect(() => {
+    void runLegacyOrderPaymentBackfill().then((fixedCount) => {
+      if (fixedCount > 0) {
+        setOrdersRefreshTrigger((prev) => prev + 1);
+        updateMetricsCount();
+      }
+    });
+
+    void getMenuItems()
+      .then(() => resetStaleSoldOutItems())
+      .then((restoredCount) => {
+        if (restoredCount > 0) {
+          setMenuRefreshTrigger((prev) => prev + 1);
+        }
+      })
+      .catch(() => {});
+
     const stopRealtime = startSupabaseRealtimeSync();
     const unsubOrders = subscribeToOrdersSync(() => {
       setOrdersRefreshTrigger((prev) => prev + 1);
@@ -132,6 +151,7 @@ export default function App() {
       try {
         const { isRollover } = await checkAndHandleDailyRollover();
         if (isRollover) {
+          void resetStaleSoldOutItems();
           setOrdersRefreshTrigger((prev) => prev + 1);
           setMenuRefreshTrigger((prev) => prev + 1);
           updateMetricsCount();
@@ -149,6 +169,13 @@ export default function App() {
     const subscription = AppState.addEventListener('change', (nextAppState) => {
       if (nextAppState === 'active') {
         handleCheckRollover();
+        void resetStaleSoldOutItems()
+          .then((restoredCount) => {
+            if (restoredCount > 0) {
+              setMenuRefreshTrigger((prev) => prev + 1);
+            }
+          })
+          .catch(() => {});
         updateMetricsCount();
         triggerAutoBackupIfDue();
       }
@@ -200,14 +227,14 @@ export default function App() {
     updateMetricsCount();
   };
 
-  const handleOrdersChanged = () => {
+  const handleOrdersChanged = useCallback(() => {
     setOrdersRefreshTrigger((prev) => prev + 1);
     updateMetricsCount();
-  };
+  }, [updateMetricsCount]);
 
-  const handleMenuChanged = () => {
+  const handleMenuChanged = useCallback(() => {
     setMenuRefreshTrigger((prev) => prev + 1);
-  };
+  }, []);
 
   // Fresh-Install Auto-Restore Modal Handlers
   const handleSignInAndCheckBackup = async (switchAccount = false) => {
@@ -297,6 +324,7 @@ export default function App() {
               />
             ) : (
               <AdminScreen
+                isActive={activeTab === 'admin'}
                 onMenuChanged={handleMenuChanged}
                 onOrdersRestored={handleOrdersChanged}
               />

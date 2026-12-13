@@ -29,6 +29,7 @@ import * as Haptics from 'expo-haptics';
 import { MenuItem, Order, UpiConfig } from '../types';
 import {
   getMenuItems,
+  getMenuItemAvailabilityStatus,
   saveExpressDrinkSale,
   getUpiConfig,
   getTodayShiftDrinkItemCounts,
@@ -88,7 +89,9 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
   // Discover available items that belong to 'Quick Drinks' or have keywords 'water' / 'coke',
   // always pinning standard 'Water Bottle' at #1 and 'Diet Coke' at #2.
   const discoveredDrinks: MenuItem[] = useMemo(() => {
-    const availableItems = menuItems.filter((m) => m.isAvailable !== false);
+    const availableItems = menuItems.filter(
+      (m) => getMenuItemAvailabilityStatus(m) === 'available'
+    );
 
     // 1. Water Bottle (find existing in menu or use fallback)
     let water = availableItems.find(
@@ -104,6 +107,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
       category: 'Quick Drinks',
       isVeg: true,
       isAvailable: true,
+      availabilityStatus: 'available',
     };
 
     // 2. Diet Coke (find existing in menu or use fallback)
@@ -122,6 +126,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
       category: 'Quick Drinks',
       isVeg: true,
       isAvailable: true,
+      availabilityStatus: 'available',
     };
 
     const list: MenuItem[] = [waterItem, dietCokeItem];

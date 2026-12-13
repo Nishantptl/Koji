@@ -1,3 +1,5 @@
+export type AvailabilityStatus = 'available' | 'sold_out' | 'off_menu';
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -7,6 +9,7 @@ export interface MenuItem {
   description?: string;
   imageUrl?: string;
   isAvailable?: boolean;
+  availabilityStatus?: AvailabilityStatus;
   updatedAt?: string;
 }
 
@@ -31,7 +34,15 @@ export type OrderType = 'Dine-in' | 'Parcel' | 'Car' | 'Take Away';
 
 export type PaymentMethod = 'UPI' | 'Cash' | 'Split' | 'UPI + Cash';
 
-export type PaymentStatus = 'Unpaid' | 'Partial' | 'Paid' | 'Completed' | 'Pending' | 'Refunded';
+export type PaymentStatus =
+  | 'Unpaid'
+  | 'Partial'
+  | 'Paid'
+  | 'paid'
+  | 'Completed'
+  | 'Pending'
+  | 'pending'
+  | 'Refunded';
 
 export interface PaymentRecord {
   method: 'UPI' | 'Cash';

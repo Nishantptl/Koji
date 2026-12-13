@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -44,12 +44,14 @@ import {
   saveOrder,
   getNextToken,
   getMenuItems,
+  getMenuItemAvailabilityStatus,
   calculateAllWaitEstimates,
   isVegSushiItem,
   isNonVegSushiItem,
   isKitchenItem,
   formatWaitWindow,
   getTodayShiftDrinkCounts,
+  resetStaleSoldOutItems,
 } from '../services/storage';
 import { printStationKots } from '../services/printService';
 import {
@@ -84,6 +86,27 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
   const [shiftDrinksCount, setShiftDrinksCount] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [confirmModal, setConfirmModal] = useState<KojiConfirmModalProps | null>(null);
+  const [offMenuToast, setOffMenuToast] = useState<string | null>(null);
+  const offMenuToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (offMenuToastTimerRef.current) {
+        clearTimeout(offMenuToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleOffMenuPress = useCallback((_item: MenuItem) => {
+    if (offMenuToastTimerRef.current) {
+      clearTimeout(offMenuToastTimerRef.current);
+    }
+    setOffMenuToast('Currently off menu — enable in Menu Management');
+    offMenuToastTimerRef.current = setTimeout(() => {
+      setOffMenuToast(null);
+      offMenuToastTimerRef.current = null;
+    }, 2400);
+  }, []);
 
   const [waitEstimates, setWaitEstimates] = useState<AllWaitEstimates>({
     vegSushi: {
@@ -286,6 +309,14 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
         refreshNextToken();
         refreshWaitEstimates();
         refreshShiftDrinks();
+        void resetStaleSoldOutItems()
+          .then((restoredCount) => {
+            if (restoredCount > 0) {
+              return getMenuItems().then((items) => setMenuItems(items));
+            }
+            return undefined;
+          })
+          .catch(() => {});
       }
     });
     return () => {
@@ -312,23 +343,37 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
 
   useEffect(() => {
     let isMounted = true;
-    Promise.all([getNextToken(), getMenuItems(), getTodayShiftDrinkCounts()])
-      .then(([token, items, counts]) => {
+    const loadMenuAndCounts = async () => {
+      try {
+        if (isActive) {
+          await getMenuItems();
+          await resetStaleSoldOutItems();
+        }
+        const [token, items, counts] = await Promise.all([
+          getNextToken(),
+          getMenuItems(),
+          getTodayShiftDrinkCounts(),
+        ]);
         if (isMounted) {
           setNextToken(token);
           setMenuItems(items);
           setShiftDrinksCount(counts.totalDrinkCount);
         }
-      })
-      .catch(() => { });
+      } catch {
+        // Ignore
+      }
+    };
+    void loadMenuAndCounts();
 
     return () => {
       isMounted = false;
     };
   }, [menuRefreshTrigger, ordersRefreshTrigger, isActive]);
 
-  // Filtered menu items based on search query, moving sold-out dishes to the bottom
-  // while preserving exact category/Veg/pair order among in-stock items.
+  // Filtered menu items based on search query:
+  // 1. Available items at the top in exact category/Veg/pair order
+  // 2. Sold Out items below available items
+  // 3. Off Menu items at the very bottom
   const filteredItems = useMemo(() => {
     let items = menuItems;
 
@@ -343,9 +388,22 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
       );
     }
 
-    const inStock = items.filter((item) => item.isAvailable !== false);
-    const soldOut = items.filter((item) => item.isAvailable === false);
-    return [...inStock, ...soldOut];
+    const availableItems: MenuItem[] = [];
+    const soldOutItems: MenuItem[] = [];
+    const offMenuItems: MenuItem[] = [];
+
+    for (const item of items) {
+      const status = getMenuItemAvailabilityStatus(item);
+      if (status === 'available') {
+        availableItems.push(item);
+      } else if (status === 'sold_out') {
+        soldOutItems.push(item);
+      } else {
+        offMenuItems.push(item);
+      }
+    }
+
+    return [...availableItems, ...soldOutItems, ...offMenuItems];
   }, [menuItems, searchQuery]);
 
   const handleClearCart = () => {
@@ -784,6 +842,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
                 quantity={cart[item.id]?.quantity || 0}
                 onIncrement={handleIncrement}
                 onDecrement={handleDecrement}
+                onOffMenuPress={handleOffMenuPress}
                 style={styles.tabletMenuItem}
               />
             )}
@@ -829,6 +888,14 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
             }}
           />
         )}
+
+        {offMenuToast && (
+          <View pointerEvents="none" style={styles.offMenuToastWrap}>
+            <View style={styles.offMenuToastPill}>
+              <Text style={styles.offMenuToastText}>{offMenuToast}</Text>
+            </View>
+          </View>
+        )}
       </View>
     );
   }
@@ -865,6 +932,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
             quantity={cart[item.id]?.quantity || 0}
             onIncrement={handleIncrement}
             onDecrement={handleDecrement}
+            onOffMenuPress={handleOffMenuPress}
           />
         )}
         contentContainerStyle={[
@@ -941,6 +1009,20 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
             setConfirmModal(null);
           }}
         />
+      )}
+
+      {offMenuToast && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.offMenuToastWrap,
+            totalQuantity > 0 && styles.offMenuToastWrapAboveBar,
+          ]}
+        >
+          <View style={styles.offMenuToastPill}>
+            <Text style={styles.offMenuToastText}>{offMenuToast}</Text>
+          </View>
+        </View>
       )}
     </View>
   );
@@ -1277,5 +1359,33 @@ const styles = StyleSheet.create({
   tabletMenuItem: {
     flex: 1,
     marginHorizontal: 0,
+  },
+  offMenuToastWrap: {
+    position: 'absolute',
+    left: SPACING.lg,
+    right: SPACING.lg,
+    bottom: 20,
+    alignItems: 'center',
+    zIndex: 50,
+  },
+  offMenuToastWrapAboveBar: {
+    bottom: 92,
+  },
+  offMenuToastPill: {
+    backgroundColor: '#334155',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    elevation: 5,
+  },
+  offMenuToastText: {
+    color: COLORS.white,
+    fontSize: 12.5,
+    ...FONTS.semibold,
+    textAlign: 'center',
   },
 });

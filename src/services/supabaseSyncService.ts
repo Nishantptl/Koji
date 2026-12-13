@@ -10,11 +10,16 @@ import {
   UpiConfig,
 } from '../types';
 import {
+  getLocalDateKey,
+  getMenuItemAvailabilityStatus,
   getOrderFreshnessMs,
   insertMenuItemInCategoryOrder,
+  isAvailabilityStatus,
+  isOrderSettledPaid,
   mergeOrderArrays,
   parseOrdersJson,
   toEpochMs,
+  withSyncedAvailability,
 } from './orderMerge';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 
@@ -22,6 +27,7 @@ export { mergeOrderArrays };
 
 export const ORDERS_CACHE_KEY = 'koji_orders_cache';
 export const MENU_CACHE_KEY = 'koji_menu_cache';
+export const SOLD_OUT_DATES_KEY = 'koji_sold_out_dates';
 export const PENDING_SYNC_QUEUE_KEY = 'koji_pending_sync_queue';
 export const LAST_SUPABASE_SYNC_AT_KEY = '@koji_last_supabase_sync_at';
 export const SETTINGS_UPDATED_AT_KEY = '@koji_settings_updated_at';
@@ -230,6 +236,24 @@ export async function getSupabaseSyncStatus(): Promise<SupabaseSyncStatus> {
   return { ...currentStatus };
 }
 
+function normalizeSyncedOrderStatus(
+  rawStatus: unknown,
+  completedAt?: string | null
+): Order['status'] {
+  const s = String(rawStatus || 'preparing').trim().toLowerCase();
+  if (s === 'cancelled') return 'Cancelled';
+  if (
+    s === 'completed' ||
+    s === 'delivered' ||
+    s === 'served' ||
+    s === 'ready' ||
+    Boolean(completedAt)
+  ) {
+    return 'completed';
+  }
+  return 'preparing';
+}
+
 export function orderToSupabaseRow(order: Order): Record<string, unknown> {
   const createdAt = order.createdAt || order.timestamp || new Date().toISOString();
   const freshnessMs = getOrderFreshnessMs(order);
@@ -237,8 +261,27 @@ export function orderToSupabaseRow(order: Order): Record<string, unknown> {
     order.updatedAt ||
     (freshnessMs > 0 ? new Date(freshnessMs).toISOString() : createdAt);
 
+  const normalizedStatus = normalizeSyncedOrderStatus(
+    order.status,
+    order.completedAt
+  );
+  const settled = isOrderSettledPaid({
+    ...order,
+    status: normalizedStatus,
+  });
+  const total = typeof order.totalAmount === 'number' ? order.totalAmount : 0;
+  const amountPaid = settled
+    ? Math.max(total, order.amountPaid || order.paidAmount || 0)
+    : order.amountPaid ?? order.paidAmount ?? 0;
+
   const payloadOrder: Order = {
     ...order,
+    status: normalizedStatus,
+    paymentStatus: settled ? 'Paid' : order.paymentStatus || 'Unpaid',
+    isPaid: settled ? true : Boolean(order.isPaid),
+    amountPaid,
+    paidAmount: amountPaid,
+    balanceDue: settled ? 0 : Math.max(0, total - amountPaid),
     createdAt,
     updatedAt,
   };
@@ -249,9 +292,9 @@ export function orderToSupabaseRow(order: Order): Record<string, unknown> {
     customer_name: order.customerName ?? null,
     customer_phone: order.customerPhone ?? null,
     items: Array.isArray(order.items) ? order.items : [],
-    total: typeof order.totalAmount === 'number' ? order.totalAmount : 0,
+    total,
     payment_mode: order.paymentMethod ?? null,
-    status: order.status || 'preparing',
+    status: normalizedStatus,
     created_at: createdAt,
     updated_at: updatedAt,
     payload: payloadOrder,
@@ -291,6 +334,42 @@ export function supabaseRowToOrder(row: Record<string, unknown>): Order | null {
         ? row.total
         : Number(row.total) || 0;
 
+  const paymentMethod =
+    rawPayload?.paymentMethod ??
+    (typeof row.payment_mode === 'string' && row.payment_mode.trim()
+      ? (row.payment_mode as Order['paymentMethod'])
+      : undefined);
+
+  const normalizedStatus = normalizeSyncedOrderStatus(
+    typeof row.status === 'string' && row.status.trim()
+      ? row.status
+      : rawPayload?.status,
+    rawPayload?.completedAt
+  );
+
+  // Never let Realtime echo revert a completed/paid order back to pending/unpaid
+  const settled = isOrderSettledPaid({
+    ...(rawPayload || {}),
+    status: normalizedStatus,
+    paymentMethod,
+  });
+
+  const rawPaid =
+    typeof rawPayload?.paidAmount === 'number'
+      ? rawPayload.paidAmount
+      : typeof rawPayload?.amountPaid === 'number'
+        ? rawPayload.amountPaid
+        : settled
+          ? totalAmount
+          : 0;
+
+  const amountPaid = settled ? Math.max(totalAmount, rawPaid) : rawPaid;
+  const balanceDue = settled
+    ? 0
+    : typeof rawPayload?.balanceDue === 'number'
+      ? Math.max(0, rawPayload.balanceDue)
+      : Math.max(0, totalAmount - amountPaid);
+
   const baseOrder: Order = {
     ...(rawPayload || {}),
     id: row.id,
@@ -300,9 +379,7 @@ export function supabaseRowToOrder(row: Record<string, unknown>): Order | null {
     timestamp: rawPayload?.timestamp || rowCreatedAt,
     createdAt: rawPayload?.createdAt || rowCreatedAt,
     updatedAt: rowUpdatedAt || rawPayload?.updatedAt,
-    status: (typeof row.status === 'string'
-      ? row.status
-      : rawPayload?.status || 'preparing') as Order['status'],
+    status: normalizedStatus,
     customerName:
       rawPayload?.customerName ??
       (typeof row.customer_name === 'string' ? row.customer_name : undefined),
@@ -311,11 +388,14 @@ export function supabaseRowToOrder(row: Record<string, unknown>): Order | null {
       (typeof row.customer_phone === 'string' ? row.customer_phone : undefined),
     items: rowItems,
     totalAmount,
-    paymentMethod:
-      rawPayload?.paymentMethod ??
-      (typeof row.payment_mode === 'string'
-        ? (row.payment_mode as Order['paymentMethod'])
-        : undefined),
+    paymentMethod,
+    paymentStatus: settled
+      ? 'Paid'
+      : rawPayload?.paymentStatus || (balanceDue === 0 && amountPaid > 0 ? 'Paid' : 'Unpaid'),
+    isPaid: settled ? true : Boolean(rawPayload?.isPaid),
+    amountPaid,
+    paidAmount: amountPaid,
+    balanceDue,
   };
 
   return baseOrder;
@@ -326,6 +406,7 @@ export function menuItemToSupabaseRow(
   sortOrder: number,
   fallbackUpdatedAt?: string
 ): Record<string, unknown> {
+  const availabilityStatus = getMenuItemAvailabilityStatus(item);
   return {
     id: item.id,
     name: item.name,
@@ -334,7 +415,8 @@ export function menuItemToSupabaseRow(
     is_veg: Boolean(item.isVeg),
     description: item.description ?? null,
     image_url: item.imageUrl ?? null,
-    is_available: item.isAvailable ?? true,
+    is_available: availabilityStatus === 'available',
+    availability_status: availabilityStatus,
     sort_order: sortOrder,
     updated_at: item.updatedAt || fallbackUpdatedAt || new Date().toISOString(),
   };
@@ -346,6 +428,19 @@ export function supabaseRowToMenuItem(
   if (!row || typeof row.id !== 'string' || !row.id) {
     return null;
   }
+
+  const rawStatus = row.availability_status ?? row.availabilityStatus;
+  const legacyAvailable =
+    typeof row.is_available === 'boolean'
+      ? row.is_available
+      : typeof row.isAvailable === 'boolean'
+        ? row.isAvailable
+        : true;
+  const availabilityStatus = isAvailabilityStatus(rawStatus)
+    ? rawStatus
+    : legacyAvailable
+      ? 'available'
+      : 'sold_out';
 
   return {
     id: row.id,
@@ -366,12 +461,8 @@ export function supabaseRowToMenuItem(
         : typeof row.imageUrl === 'string'
           ? row.imageUrl
           : undefined,
-    isAvailable:
-      typeof row.is_available === 'boolean'
-        ? row.is_available
-        : typeof row.isAvailable === 'boolean'
-          ? row.isAvailable
-          : true,
+    isAvailable: availabilityStatus === 'available',
+    availabilityStatus,
     updatedAt:
       typeof row.updated_at === 'string'
         ? row.updated_at
@@ -445,13 +536,181 @@ function parseMenuArrayJson(raw?: string | null): MenuItem[] {
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.map((item: MenuItem) => ({
-      ...item,
-      isAvailable: item.isAvailable ?? true,
-    }));
+    return parsed.map((item: MenuItem) => withSyncedAvailability(item));
   } catch {
     return [];
   }
+}
+
+async function readSoldOutDatesUnsafe(): Promise<Record<string, string>> {
+  try {
+    const raw = await AsyncStorage.getItem(SOLD_OUT_DATES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const result: Record<string, string> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (typeof key === 'string' && typeof val === 'string' && val.trim()) {
+        result[key] = val.trim();
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+async function writeSoldOutDatesUnsafe(
+  datesMap: Record<string, string>
+): Promise<void> {
+  if (Object.keys(datesMap).length === 0) {
+    await AsyncStorage.removeItem(SOLD_OUT_DATES_KEY);
+  } else {
+    await AsyncStorage.setItem(SOLD_OUT_DATES_KEY, JSON.stringify(datesMap));
+  }
+}
+
+function reconcileSoldOutDatesWithMenu(
+  currentMap: Record<string, string>,
+  items: MenuItem[],
+  todayKey: string
+): { nextMap: Record<string, string>; changed: boolean } {
+  const nextMap: Record<string, string> = { ...currentMap };
+  let changed = false;
+
+  for (const item of items) {
+    if (getMenuItemAvailabilityStatus(item) === 'sold_out') {
+      if (!nextMap[item.id]) {
+        nextMap[item.id] = todayKey;
+        changed = true;
+      }
+    } else if (nextMap[item.id]) {
+      delete nextMap[item.id];
+      changed = true;
+    }
+  }
+
+  return { nextMap, changed };
+}
+
+export async function recordSoldOutDate(
+  itemId: string,
+  dateKey: string = getLocalDateKey()
+): Promise<void> {
+  if (!itemId) return;
+  await withStorageLock(async () => {
+    const map = await readSoldOutDatesUnsafe();
+    if (map[itemId] !== dateKey) {
+      map[itemId] = dateKey;
+      await writeSoldOutDatesUnsafe(map);
+    }
+  });
+}
+
+export async function clearSoldOutDates(itemIds?: string[]): Promise<void> {
+  await withStorageLock(async () => {
+    if (!itemIds) {
+      await AsyncStorage.removeItem(SOLD_OUT_DATES_KEY);
+      return;
+    }
+    if (itemIds.length === 0) return;
+    const map = await readSoldOutDatesUnsafe();
+    let changed = false;
+    for (const id of itemIds) {
+      if (map[id]) {
+        delete map[id];
+        changed = true;
+      }
+    }
+    if (changed) {
+      await writeSoldOutDatesUnsafe(map);
+    }
+  });
+}
+
+/**
+ * Checks all menu items marked Sold Out (`availabilityStatus === 'sold_out'`).
+ * Never auto-resets `off_menu` items — they remain paused across days until re-enabled.
+ * If no sold-out date is recorded (legacy items) or `soldOutDate < today` (local timezone YYYY-MM-DD),
+ * automatically resets `availabilityStatus = 'available'` (`isAvailable = true`), removes the entry
+ * from `koji_sold_out_dates`, and upserts the restored items to Supabase `koji_menu_items` so all
+ * devices update via Realtime.
+ */
+export async function resetStaleSoldOutItems(): Promise<number> {
+  const todayKey = getLocalDateKey(new Date());
+  const nowIso = new Date().toISOString();
+  const restoredWithSortOrder: { item: MenuItem; sortOrder: number }[] = [];
+
+  await withStorageLock(async () => {
+    const [rawMenu, soldOutDates] = await Promise.all([
+      AsyncStorage.getItem(MENU_CACHE_KEY),
+      readSoldOutDatesUnsafe(),
+    ]);
+
+    const localMenu = parseMenuArrayJson(rawMenu);
+    if (localMenu.length === 0) return;
+
+    let datesDirty = false;
+    const nextDates: Record<string, string> = { ...soldOutDates };
+
+    const updatedMenu = localMenu.map((item, idx) => {
+      const status = getMenuItemAvailabilityStatus(item);
+      if (status === 'sold_out') {
+        const recordedDate = nextDates[item.id];
+        if (!recordedDate || recordedDate < todayKey) {
+          const restoredItem = withSyncedAvailability(
+            {
+              ...item,
+              updatedAt: nowIso,
+            },
+            'available'
+          );
+          delete nextDates[item.id];
+          datesDirty = true;
+          restoredWithSortOrder.push({ item: restoredItem, sortOrder: idx });
+          return restoredItem;
+        }
+      } else if (nextDates[item.id]) {
+        delete nextDates[item.id];
+        datesDirty = true;
+      }
+      return item;
+    });
+
+    if (restoredWithSortOrder.length > 0) {
+      await AsyncStorage.setItem(MENU_CACHE_KEY, JSON.stringify(updatedMenu));
+    }
+    if (datesDirty) {
+      await writeSoldOutDatesUnsafe(nextDates);
+    }
+  });
+
+  if (restoredWithSortOrder.length === 0) {
+    return 0;
+  }
+
+  notifyMenuChanged();
+
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      const rows = restoredWithSortOrder.map(({ item, sortOrder }) =>
+        menuItemToSupabaseRow(item, sortOrder, nowIso)
+      );
+      await upsertMenuRowsWithFallback(client, rows);
+    } catch {
+      await enqueuePendingTask({
+        id: 'menu:upsert_all',
+        entity: 'menu',
+        action: 'upsert_all',
+        queuedAt: nowIso,
+      });
+    }
+  }
+
+  return restoredWithSortOrder.length;
 }
 
 async function readLocalSettingsSnapshot(): Promise<CloudSettingsSnapshot> {
@@ -715,6 +974,33 @@ async function upsertSettingsToSupabase(
   throw new Error(payloadAttempt.error.message);
 }
 
+async function upsertMenuRowsWithFallback(
+  client: SupabaseClient,
+  rows: Record<string, unknown>[]
+): Promise<void> {
+  if (rows.length === 0) return;
+  const { error } = await client
+    .from(KOJI_MENU_ITEMS_TABLE)
+    .upsert(rows, { onConflict: 'id' });
+
+  if (!error) return;
+
+  const isMissingAvailabilityColumn =
+    error.code === 'PGRST204' ||
+    String(error.message || '').toLowerCase().includes('availability_status');
+
+  if (isMissingAvailabilityColumn) {
+    const legacyRows = rows.map(({ availability_status: _ignored, ...rest }) => rest);
+    const retry = await client
+      .from(KOJI_MENU_ITEMS_TABLE)
+      .upsert(legacyRows, { onConflict: 'id' });
+    if (!retry.error) return;
+    throw new Error(retry.error.message);
+  }
+
+  throw new Error(error.message);
+}
+
 async function upsertMenuItemsInBatches(
   client: SupabaseClient,
   items: MenuItem[]
@@ -727,12 +1013,7 @@ async function upsertMenuItemsInBatches(
     const rows = slice.map((item, idx) =>
       menuItemToSupabaseRow(item, i + idx, nowIso)
     );
-    const { error } = await client
-      .from(KOJI_MENU_ITEMS_TABLE)
-      .upsert(rows, { onConflict: 'id' });
-    if (error) {
-      throw new Error(error.message);
-    }
+    await upsertMenuRowsWithFallback(client, rows);
   }
 }
 
@@ -813,6 +1094,7 @@ function mergeMenuArrays(
         item.category !== prev.category ||
         item.isVeg !== prev.isVeg ||
         item.isAvailable !== prev.isAvailable ||
+        getMenuItemAvailabilityStatus(item) !== getMenuItemAvailabilityStatus(prev) ||
         item.description !== prev.description ||
         item.imageUrl !== prev.imageUrl ||
         item.updatedAt !== prev.updatedAt
@@ -974,13 +1256,47 @@ export async function migrateLocalDataToSupabase(): Promise<SupabaseSyncResult> 
     readLocalSettingsSnapshot(),
   ]);
 
-  const localOrders = parseOrdersJson(rawOrders);
+  const rawLocalOrders = parseOrdersJson(rawOrders);
+  // Normalize any historical completed orders with stale pending/missing paymentStatus
+  // without altering totals or timestamps before upserting to Supabase.
+  let didNormalizeLocal = false;
+  const localOrders = rawLocalOrders.map((order) => {
+    const normalizedStatus = normalizeSyncedOrderStatus(
+      order.status,
+      order.completedAt
+    );
+    const settled = isOrderSettledPaid({
+      ...order,
+      status: normalizedStatus,
+    });
+    if (
+      normalizedStatus !== order.status ||
+      (settled && (order.paymentStatus !== 'Paid' || order.isPaid !== true))
+    ) {
+      didNormalizeLocal = true;
+      const total = typeof order.totalAmount === 'number' ? order.totalAmount : 0;
+      const paid = Math.max(total, order.amountPaid || order.paidAmount || 0);
+      return {
+        ...order,
+        status: normalizedStatus,
+        paymentStatus: settled ? ('Paid' as const) : order.paymentStatus,
+        isPaid: settled ? true : order.isPaid,
+        amountPaid: settled ? paid : order.amountPaid,
+        paidAmount: settled ? paid : order.paidAmount,
+        balanceDue: settled ? 0 : order.balanceDue,
+      };
+    }
+    return order;
+  });
+
+  if (didNormalizeLocal) {
+    await AsyncStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(localOrders));
+  }
   let localMenu = parseMenuArrayJson(rawMenu);
   if (localMenu.length === 0) {
-    localMenu = (defaultMenuSeed as MenuItem[]).map((m) => ({
-      ...m,
-      isAvailable: m.isAvailable ?? true,
-    }));
+    localMenu = (defaultMenuSeed as MenuItem[]).map((m) =>
+      withSyncedAvailability(m)
+    );
   }
 
   await upsertMenuItemsInBatches(client, localMenu);
@@ -1140,6 +1456,16 @@ export async function pullAndMergeFromSupabase(): Promise<SupabaseSyncResult | n
           menuChanged = true;
         }
 
+        const currentSoldOutDates = await readSoldOutDatesUnsafe();
+        const reconciled = reconcileSoldOutDatesWithMenu(
+          currentSoldOutDates,
+          mergedMenuResult.items,
+          getLocalDateKey(new Date())
+        );
+        if (reconciled.changed) {
+          await writeSoldOutDatesUnsafe(reconciled.nextMap);
+        }
+
         settingsChanged = await applyCloudSettingsIfNewer(cloudSettings);
       });
 
@@ -1239,6 +1565,11 @@ async function handleRealtimeMenuEvent(
         await AsyncStorage.setItem(MENU_CACHE_KEY, JSON.stringify(filtered));
         didChange = true;
       }
+      const datesMap = await readSoldOutDatesUnsafe();
+      if (datesMap[deletedId]) {
+        delete datesMap[deletedId];
+        await writeSoldOutDatesUnsafe(datesMap);
+      }
       return;
     }
 
@@ -1277,6 +1608,17 @@ async function handleRealtimeMenuEvent(
     if (serialized !== rawLocalMenu) {
       await AsyncStorage.setItem(MENU_CACHE_KEY, serialized);
       didChange = true;
+    }
+
+    const datesMap = await readSoldOutDatesUnsafe();
+    if (getMenuItemAvailabilityStatus(menuItem) === 'sold_out') {
+      if (!datesMap[menuItem.id]) {
+        datesMap[menuItem.id] = getLocalDateKey(new Date());
+        await writeSoldOutDatesUnsafe(datesMap);
+      }
+    } else if (datesMap[menuItem.id]) {
+      delete datesMap[menuItem.id];
+      await writeSoldOutDatesUnsafe(datesMap);
     }
   });
 
@@ -1371,8 +1713,9 @@ export function startSupabaseRealtimeSync(): () => void {
             connectionState: 'connected',
             lastError: null,
           });
-          // Flush offline writes then pull missed updates without wiping local data
-          void flushPendingSyncQueue()
+          // Reset stale overnight sold-out dishes, flush offline writes, then pull updates
+          void resetStaleSoldOutItems()
+            .then(() => flushPendingSyncQueue())
             .then(() => pullAndMergeFromSupabase())
             .catch(() => {});
         } else if (
@@ -1392,14 +1735,16 @@ export function startSupabaseRealtimeSync(): () => void {
 
     // Initial startup sync (non-blocking)
     void getSupabaseSyncStatus().then(() =>
-      flushPendingSyncQueue()
+      resetStaleSoldOutItems()
+        .then(() => flushPendingSyncQueue())
         .then(() => pullAndMergeFromSupabase())
         .catch(() => {})
     );
 
     const handleAppState = (nextState: AppStateStatus) => {
       if (nextState === 'active') {
-        void flushPendingSyncQueue()
+        void resetStaleSoldOutItems()
+          .then(() => flushPendingSyncQueue())
           .then(() => pullAndMergeFromSupabase())
           .catch(() => {});
       }

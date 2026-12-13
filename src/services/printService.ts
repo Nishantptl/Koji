@@ -2,6 +2,7 @@ import { Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Order, CartItem } from '../types';
 import { formatTime } from './storage';
+import { isOrderSettledPaid } from './orderMerge';
 import { syncSettingsToSupabase } from './supabaseSyncService';
 
 export const AUTOPRINT_STORAGE_KEY = '@koji_autoprint_kot';
@@ -756,7 +757,7 @@ export function formatCustomerReceipt(order: Order, width = ROLL_WIDTH): string 
 
   // 5. Payment Mode & Footer
   let paymentStatusText = 'Pending (Unpaid)';
-  if (order.paymentStatus === 'Completed') {
+  if (isOrderSettledPaid(order)) {
     if (order.paymentMethod === 'UPI') {
       paymentStatusText = 'UPI (Paid)';
     } else if (order.paymentMethod === 'Cash') {

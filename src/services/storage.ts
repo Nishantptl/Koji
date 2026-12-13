@@ -11,6 +11,7 @@ import {
   OrderType,
   ItemStatus,
   MenuItem,
+  AvailabilityStatus,
   CartItem,
   DailyMetrics,
   DateRangeOption,
@@ -32,10 +33,17 @@ import {
 } from '../types';
 import defaultMenuSeed from '../data/menu.json';
 import {
+  getLocalDateKey,
+  getMenuItemAvailabilityStatus,
   insertMenuItemInCategoryOrder,
+  isOrderSettledPaid,
   normalizeMenuCategory,
+  withSyncedAvailability,
 } from './orderMerge';
 import {
+  clearSoldOutDates,
+  recordSoldOutDate,
+  resetStaleSoldOutItems,
   syncMenuItemDeleteToSupabase,
   syncMenuItemsToSupabase,
   syncOrderDeletesToSupabase,
@@ -43,7 +51,13 @@ import {
   syncSettingsToSupabase,
 } from './supabaseSyncService';
 
-export { insertMenuItemInCategoryOrder };
+export {
+  getMenuItemAvailabilityStatus,
+  insertMenuItemInCategoryOrder,
+  isOrderSettledPaid,
+  resetStaleSoldOutItems,
+  withSyncedAvailability,
+};
 
 const STORAGE_KEY = 'koji_orders_cache';
 const MENU_STORAGE_KEY = 'koji_menu_cache';
@@ -285,7 +299,7 @@ export const getOrderBalanceDue = (order: Order): number => {
     ? order.paidAmount
     : (typeof order.amountPaid === 'number'
       ? order.amountPaid
-      : (order.paymentStatus === 'Completed' ? order.totalAmount : 0));
+      : (isOrderSettledPaid(order) ? order.totalAmount : 0));
   return Math.max(0, order.totalAmount - paid);
 };
 
@@ -301,10 +315,8 @@ export const getOrderUpiPaid = (order: Order): number => {
       .filter((p) => p.method === 'UPI')
       .reduce((sum, p) => sum + (p.amount || 0), 0);
   }
-  if (order.isPaid || order.paymentStatus === 'Completed' || order.paymentStatus === 'Paid') {
-    if (order.paymentMethod === 'UPI') {
-      return typeof order.totalAmount === 'number' ? order.totalAmount : 0;
-    }
+  if (isOrderSettledPaid(order) && order.paymentMethod === 'UPI') {
+    return typeof order.totalAmount === 'number' ? order.totalAmount : 0;
   }
   return 0;
 };
@@ -321,10 +333,8 @@ export const getOrderCashPaid = (order: Order): number => {
       .filter((p) => p.method === 'Cash')
       .reduce((sum, p) => sum + (p.amount || 0), 0);
   }
-  if (order.isPaid || order.paymentStatus === 'Completed' || order.paymentStatus === 'Paid') {
-    if (order.paymentMethod === 'Cash') {
-      return typeof order.totalAmount === 'number' ? order.totalAmount : 0;
-    }
+  if (isOrderSettledPaid(order) && order.paymentMethod === 'Cash') {
+    return typeof order.totalAmount === 'number' ? order.totalAmount : 0;
   }
   return 0;
 };
@@ -346,9 +356,7 @@ export const getOrderAmountPaid = (order: Order): number => {
   if (Array.isArray(order.payments) && order.payments.length > 0) {
     return order.payments.reduce((sum, p) => sum + (p.amount || 0), 0);
   }
-  return (order.paymentStatus === 'Completed' || order.paymentStatus === 'Paid')
-    ? (order.totalAmount || 0)
-    : 0;
+  return isOrderSettledPaid(order) ? (order.totalAmount || 0) : 0;
 };
 
 /**
@@ -358,10 +366,8 @@ export const isOrderFullyPaid = (order: Order): boolean => {
   const total = typeof order.grandTotal === 'number' && order.grandTotal > 0 ? order.grandTotal : (order.totalAmount || 0);
   const paid = getOrderAmountPaid(order);
   const due = Math.max(0, total - paid);
-  const isPaid = typeof order.isPaid === 'boolean'
-    ? order.isPaid
-    : (order.paymentStatus === 'Completed' || order.paymentStatus === 'Paid');
-  return (isPaid || paid >= total) && due === 0;
+  const settled = isOrderSettledPaid(order);
+  return (settled || paid >= total) && due === 0;
 };
 
 /**
@@ -461,20 +467,18 @@ export const getMenuItems = async (): Promise<MenuItem[]> => {
     const json = await AsyncStorage.getItem(MENU_STORAGE_KEY);
     if (!json) {
       // Seed default menu items
-      const initial: MenuItem[] = (defaultMenuSeed as MenuItem[]).map((m) => ({
-        ...m,
-        isAvailable: m.isAvailable ?? true,
-      }));
+      const initial: MenuItem[] = (defaultMenuSeed as MenuItem[]).map((m) =>
+        withSyncedAvailability(m)
+      );
       await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(initial));
       await AsyncStorage.setItem(MENU_ORDER_NORMALIZED_KEY, 'true');
       return initial;
     }
     const parsed = JSON.parse(json);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      let existingItems: MenuItem[] = parsed.map((item: any) => ({
-        ...item,
-        isAvailable: item.isAvailable ?? true,
-      }));
+      let existingItems: MenuItem[] = parsed.map((item: MenuItem) =>
+        withSyncedAvailability(item)
+      );
       let shouldPersist = false;
 
       // Automatically merge missing default seed items (e.g. Diet Coke, Water Bottle)
@@ -484,10 +488,7 @@ export const getMenuItems = async (): Promise<MenuItem[]> => {
 
       const missingSeedItems = (defaultMenuSeed as MenuItem[])
         .filter((seed) => !existingIds.has(seed.id) && !existingNames.has(seed.name.toLowerCase().trim()))
-        .map((m) => ({
-          ...m,
-          isAvailable: m.isAvailable ?? true,
-        }));
+        .map((m) => withSyncedAvailability(m));
 
       if (missingSeedItems.length > 0) {
         for (const seedItem of missingSeedItems) {
@@ -524,13 +525,15 @@ export const getMenuItems = async (): Promise<MenuItem[]> => {
  */
 export const resetMenuToDefault = async (): Promise<MenuItem[]> => {
   const nowIso = new Date().toISOString();
-  const seed: MenuItem[] = (defaultMenuSeed as MenuItem[]).map((m) => ({
-    ...m,
-    isAvailable: m.isAvailable ?? true,
-    updatedAt: nowIso,
-  }));
+  const seed: MenuItem[] = (defaultMenuSeed as MenuItem[]).map((m) =>
+    withSyncedAvailability({
+      ...m,
+      updatedAt: nowIso,
+    })
+  );
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(seed));
   await AsyncStorage.setItem(MENU_ORDER_NORMALIZED_KEY, 'true');
+  await clearSoldOutDates();
   void syncMenuItemsToSupabase(seed);
   return seed;
 };
@@ -540,16 +543,18 @@ export const addMenuItem = async (
 ): Promise<MenuItem> => {
   const items = await getMenuItems();
   const nowIso = new Date().toISOString();
-  const newItem: MenuItem = {
+  const newItem: MenuItem = withSyncedAvailability({
     ...dish,
     id: `dish_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-    isAvailable: dish.isAvailable ?? true,
     updatedAt: nowIso,
-  };
+  });
 
   const updated = insertMenuItemInCategoryOrder(items, newItem);
 
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(updated));
+  if (getMenuItemAvailabilityStatus(newItem) === 'sold_out') {
+    await recordSoldOutDate(newItem.id, getLocalDateKey());
+  }
   void syncMenuItemsToSupabase(updated);
 
   try {
@@ -562,17 +567,17 @@ export const addMenuItem = async (
 };
 
 /**
- * Updates an existing dish (e.g. price, name, veg status).
+ * Updates an existing dish (e.g. price, name, veg status, availability status).
  */
 export const updateMenuItem = async (
   item: MenuItem
 ): Promise<MenuItem[]> => {
   const items = await getMenuItems();
   const existing = items.find((i) => i.id === item.id);
-  const itemWithTimestamp: MenuItem = {
+  const itemWithTimestamp: MenuItem = withSyncedAvailability({
     ...item,
     updatedAt: new Date().toISOString(),
-  };
+  });
   const needsReposition =
     existing &&
     (normalizeMenuCategory(existing.category) !== normalizeMenuCategory(itemWithTimestamp.category) ||
@@ -586,6 +591,11 @@ export const updateMenuItem = async (
     : items.map((i) => (i.id === itemWithTimestamp.id ? itemWithTimestamp : i));
 
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(updated));
+  if (getMenuItemAvailabilityStatus(itemWithTimestamp) === 'sold_out') {
+    await recordSoldOutDate(itemWithTimestamp.id, getLocalDateKey());
+  } else {
+    await clearSoldOutDates([itemWithTimestamp.id]);
+  }
   void syncMenuItemsToSupabase(updated);
 
   try {
@@ -598,21 +608,84 @@ export const updateMenuItem = async (
 };
 
 /**
- * Toggles dish availability (Available vs Sold Out).
+ * Sets a dish's 3-state availability (`available` | `sold_out` | `off_menu`),
+ * synchronizing `isAvailable`, updating `koji_sold_out_dates` (recorded for `sold_out`,
+ * cleared for `available` and `off_menu`), and syncing to Supabase.
+ */
+export const setItemAvailabilityStatus = async (
+  id: string,
+  status: AvailabilityStatus
+): Promise<MenuItem[]> => {
+  const items = await getMenuItems();
+  const nowIso = new Date().toISOString();
+  const updated = items.map((i) => {
+    if (i.id !== id) return i;
+    return withSyncedAvailability(
+      { ...i, updatedAt: nowIso },
+      status
+    );
+  });
+  await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(updated));
+
+  if (status === 'sold_out') {
+    await recordSoldOutDate(id, getLocalDateKey());
+  } else {
+    await clearSoldOutDates([id]);
+  }
+
+  void syncMenuItemsToSupabase(updated);
+
+  try {
+    await Haptics.selectionAsync();
+  } catch {
+    // Ignore
+  }
+
+  return updated;
+};
+
+/**
+ * Toggles dish availability (Available vs Sold Out) and records/clears local `koji_sold_out_dates`.
  */
 export const toggleItemAvailability = async (
   id: string
 ): Promise<MenuItem[]> => {
   const items = await getMenuItems();
+  const target = items.find((i) => i.id === id);
+  const currentStatus = getMenuItemAvailabilityStatus(target);
+  const nextStatus: AvailabilityStatus =
+    currentStatus === 'available' ? 'sold_out' : 'available';
+  return setItemAvailabilityStatus(id, nextStatus);
+};
+
+/**
+ * Manually restores all currently Sold Out items (`availabilityStatus === 'sold_out'`)
+ * back to Available (`availabilityStatus = 'available'`, `isAvailable = true`) without
+ * altering `off_menu` dishes, and syncs to Supabase.
+ */
+export const resetAllSoldOutItems = async (): Promise<MenuItem[]> => {
+  const items = await getMenuItems();
   const nowIso = new Date().toISOString();
+  const soldOutIds = items
+    .filter((i) => getMenuItemAvailabilityStatus(i) === 'sold_out')
+    .map((i) => i.id);
+
+  if (soldOutIds.length === 0) {
+    return items;
+  }
+
+  const soldOutIdSet = new Set(soldOutIds);
   const updated = items.map((i) =>
-    i.id === id ? { ...i, isAvailable: !(i.isAvailable ?? true), updatedAt: nowIso } : i
+    soldOutIdSet.has(i.id)
+      ? withSyncedAvailability({ ...i, updatedAt: nowIso }, 'available')
+      : i
   );
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(updated));
+  await clearSoldOutDates(soldOutIds);
   void syncMenuItemsToSupabase(updated);
 
   try {
-    await Haptics.selectionAsync();
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   } catch {
     // Ignore
   }
@@ -627,6 +700,7 @@ export const deleteMenuItem = async (id: string): Promise<MenuItem[]> => {
   const items = await getMenuItems();
   const updated = items.filter((i) => i.id !== id);
   await AsyncStorage.setItem(MENU_STORAGE_KEY, JSON.stringify(updated));
+  await clearSoldOutDates([id]);
   void syncMenuItemDeleteToSupabase(id).then(() => syncMenuItemsToSupabase(updated));
   return updated;
 };
@@ -655,11 +729,31 @@ const normalizeOrder = (order: any): Order => {
     })
     : [];
 
+  const normalizedStatus: OrderStatus = (() => {
+    const s = String(order.status || 'preparing').trim().toLowerCase();
+    if (s === 'cancelled') return 'Cancelled';
+    if (
+      s === 'completed' ||
+      s === 'delivered' ||
+      s === 'served' ||
+      s === 'ready' ||
+      Boolean(order.completedAt)
+    ) {
+      return 'completed';
+    }
+    return 'preparing';
+  })();
+
+  const settledByLegacy = isOrderSettledPaid({
+    ...order,
+    status: normalizedStatus,
+  });
+
   let payments: PaymentRecord[] | undefined = Array.isArray(order.payments)
     ? order.payments
     : undefined;
 
-  if (!payments && order.paymentStatus === 'Completed' && order.paymentMethod) {
+  if (!payments && settledByLegacy && order.paymentMethod) {
     const m = order.paymentMethod.includes('Cash') && order.paymentMethod.includes('UPI')
       ? 'UPI'
       : order.paymentMethod === 'Cash'
@@ -683,35 +777,40 @@ const normalizeOrder = (order: any): Order => {
     ? order.totalAmount
     : Math.max(0, subtotal - discount);
 
-  const rawAmountPaid = typeof order.paidAmount === 'number'
+  const rawAmountPaid = typeof order.paidAmount === 'number' && order.paidAmount > 0
     ? order.paidAmount
-    : (typeof order.amountPaid === 'number'
+    : (typeof order.amountPaid === 'number' && order.amountPaid > 0
       ? order.amountPaid
-      : (order.paymentStatus === 'Completed' ? totalAmount : 0));
+      : (settledByLegacy ? totalAmount : 0));
 
   const amountPaid = Math.max(0, rawAmountPaid);
-  const balanceDue = typeof order.balanceDue === 'number'
-    ? Math.max(0, order.balanceDue)
-    : Math.max(0, totalAmount - amountPaid);
+  const balanceDue = settledByLegacy && amountPaid >= totalAmount
+    ? 0
+    : typeof order.balanceDue === 'number'
+      ? Math.max(0, order.balanceDue)
+      : Math.max(0, totalAmount - amountPaid);
 
-  const isPaid = typeof order.isPaid === 'boolean'
-    ? order.isPaid
-    : ((order.paymentStatus === 'Completed' || order.paymentStatus === 'Paid') && balanceDue === 0);
+  const isPaid = settledByLegacy && balanceDue === 0
+    ? true
+    : typeof order.isPaid === 'boolean'
+      ? order.isPaid
+      : false;
 
   const upiPaid = typeof order.upiPaid === 'number' && !isNaN(order.upiPaid)
     ? Math.max(0, order.upiPaid)
     : (Array.isArray(payments)
       ? payments.filter((p) => p.method === 'UPI').reduce((s, p) => s + (p.amount || 0), 0)
-      : (order.paymentMethod === 'UPI' && (order.paymentStatus === 'Completed' || order.paymentStatus === 'Paid') ? totalAmount : 0));
+      : (order.paymentMethod === 'UPI' && settledByLegacy ? totalAmount : 0));
 
   const cashPaid = typeof order.cashPaid === 'number' && !isNaN(order.cashPaid)
     ? Math.max(0, order.cashPaid)
     : (Array.isArray(payments)
       ? payments.filter((p) => p.method === 'Cash').reduce((s, p) => s + (p.amount || 0), 0)
-      : (order.paymentMethod === 'Cash' && (order.paymentStatus === 'Completed' || order.paymentStatus === 'Paid') ? totalAmount : 0));
+      : (order.paymentMethod === 'Cash' && settledByLegacy ? totalAmount : 0));
 
-  const paymentStatus: PaymentStatus =
-    order.paymentStatus || (balanceDue === 0 && amountPaid > 0 ? 'Paid' : 'Unpaid');
+  const paymentStatus: PaymentStatus = settledByLegacy && balanceDue === 0
+    ? 'Paid'
+    : order.paymentStatus || (balanceDue === 0 && amountPaid > 0 ? 'Paid' : 'Unpaid');
 
   return {
     ...order,
@@ -727,14 +826,7 @@ const normalizeOrder = (order: any): Order => {
         ? 'Parcel'
         : order.orderType || 'Dine-in',
     discountPercent: typeof order.discountPercent === 'number' ? order.discountPercent : undefined,
-    status: (() => {
-      const s = String(order.status || 'preparing').trim().toLowerCase();
-      if (s === 'cancelled') return 'Cancelled';
-      if (s === 'completed' || s === 'delivered' || s === 'served' || s === 'ready') {
-        return 'completed';
-      }
-      return 'preparing';
-    })(),
+    status: normalizedStatus,
     paymentStatus,
     subtotal,
     discount,
@@ -744,6 +836,50 @@ const normalizeOrder = (order: any): Order => {
     balanceDue,
     isPaid,
   };
+};
+
+/**
+ * One-time / startup backfill: normalizes any historical completed orders whose stored
+ * `status` or `paymentStatus` stayed `'pending'` / `'Pending'` without modifying totals or timestamps.
+ */
+export const runLegacyOrderPaymentBackfill = async (): Promise<number> => {
+  try {
+    const rawJson = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!rawJson) return 0;
+    const rawList = JSON.parse(rawJson);
+    if (!Array.isArray(rawList) || rawList.length === 0) return 0;
+
+    const changedOrders: Order[] = [];
+    const normalizedList: Order[] = rawList.map((rawOrder: any) => {
+      const normalized = normalizeOrder(rawOrder);
+      const rawPs = String(rawOrder?.paymentStatus || '').trim().toLowerCase();
+      const rawStatus = String(rawOrder?.status || '').trim().toLowerCase();
+
+      const needsBackfill =
+        normalized.status === 'completed' &&
+        (rawStatus === 'pending' ||
+          rawPs === 'pending' ||
+          (!rawOrder?.paymentStatus && normalized.paymentStatus === 'Paid') ||
+          (normalized.isPaid && rawOrder?.isPaid !== true));
+
+      if (needsBackfill) {
+        changedOrders.push(normalized);
+      }
+      return normalized;
+    });
+
+    if (changedOrders.length > 0) {
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedList));
+      for (const updatedOrder of changedOrders) {
+        void syncOrderToSupabase(updatedOrder);
+      }
+    }
+
+    return changedOrders.length;
+  } catch (err) {
+    console.warn('[Kōji Storage] Legacy order backfill failed:', err);
+    return 0;
+  }
 };
 
 export const getOrders = async (): Promise<Order[]> => {
@@ -1130,11 +1266,21 @@ export const updateOrderStatus = async (
         )
         : order.items;
 
+      const settled = isOrderSettledPaid({ ...order, status });
+      const total = Math.max(0, order.grandTotal ?? order.totalAmount ?? 0);
+      const currentPaid = getOrderAmountPaid(order);
+      const nextPaid = settled ? Math.max(total, currentPaid) : currentPaid;
+
       return {
         ...order,
         items: updatedItems,
         status,
-        completedAt: isCompleted ? nowIso : undefined,
+        completedAt: isCompleted ? order.completedAt || nowIso : undefined,
+        paymentStatus: settled ? ('Paid' as PaymentStatus) : order.paymentStatus,
+        isPaid: settled ? true : order.isPaid,
+        amountPaid: settled ? nextPaid : order.amountPaid,
+        paidAmount: settled ? nextPaid : order.paidAmount,
+        balanceDue: settled ? 0 : order.balanceDue,
         updatedAt: nowIso,
       };
     }
@@ -1177,17 +1323,15 @@ export const updateOrderItemStatus = async (
       const rawSubtotal = recalculateOrderTotal(newItems);
       const discount = Math.min(rawSubtotal, Math.max(0, order.discount || 0));
       const newTotal = Math.max(0, rawSubtotal - discount);
-      const currentPaid = typeof order.amountPaid === 'number'
-        ? order.amountPaid
-        : (order.paymentStatus === 'Completed' ? order.totalAmount : 0);
+      const currentPaid = getOrderAmountPaid(order);
       const balanceDue = Math.max(0, newTotal - currentPaid);
-      let newPaymentStatus: PaymentStatus = 'Pending';
-      if (currentPaid === 0) {
-        newPaymentStatus = 'Pending';
+      let newPaymentStatus: PaymentStatus = 'Unpaid';
+      if (currentPaid === 0 && !isOrderSettledPaid(order)) {
+        newPaymentStatus = 'Unpaid';
       } else if (currentPaid > 0 && balanceDue > 0) {
         newPaymentStatus = 'Partial';
       } else {
-        newPaymentStatus = 'Completed';
+        newPaymentStatus = 'Paid';
       }
 
       const nonCancelled = newItems.filter((i) => i.status !== 'cancelled');
@@ -1203,7 +1347,7 @@ export const updateOrderItemStatus = async (
         amountPaid: currentPaid,
         paidAmount: currentPaid,
         balanceDue,
-        isPaid: newPaymentStatus === 'Completed' && balanceDue === 0,
+        isPaid: newPaymentStatus === 'Paid' && balanceDue === 0,
         paymentStatus: newPaymentStatus,
         status: shouldAutoComplete ? 'completed' : order.status,
         completedAt: shouldAutoComplete
@@ -1262,17 +1406,15 @@ export const incrementItemServedQuantity = async (
       const rawSubtotal = recalculateOrderTotal(newItems);
       const discount = Math.min(rawSubtotal, Math.max(0, order.discount || 0));
       const newTotal = Math.max(0, rawSubtotal - discount);
-      const currentPaid = typeof order.amountPaid === 'number'
-        ? order.amountPaid
-        : (order.paymentStatus === 'Completed' ? order.totalAmount : 0);
+      const currentPaid = getOrderAmountPaid(order);
       const balanceDue = Math.max(0, newTotal - currentPaid);
-      let newPaymentStatus: PaymentStatus = 'Pending';
-      if (currentPaid === 0) {
-        newPaymentStatus = 'Pending';
+      let newPaymentStatus: PaymentStatus = 'Unpaid';
+      if (currentPaid === 0 && !isOrderSettledPaid(order)) {
+        newPaymentStatus = 'Unpaid';
       } else if (currentPaid > 0 && balanceDue > 0) {
         newPaymentStatus = 'Partial';
       } else {
-        newPaymentStatus = 'Completed';
+        newPaymentStatus = 'Paid';
       }
 
       const nonCancelled = newItems.filter((i) => i.status !== 'cancelled');
@@ -1288,7 +1430,7 @@ export const incrementItemServedQuantity = async (
         amountPaid: currentPaid,
         paidAmount: currentPaid,
         balanceDue,
-        isPaid: newPaymentStatus === 'Completed' && balanceDue === 0,
+        isPaid: newPaymentStatus === 'Paid' && balanceDue === 0,
         paymentStatus: newPaymentStatus,
         status: shouldAutoComplete ? 'completed' : order.status,
         completedAt: shouldAutoComplete
@@ -1304,6 +1446,75 @@ export const incrementItemServedQuantity = async (
 
   try {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  } catch {
+    // Fallback
+  }
+
+  return updatedOrders;
+};
+
+/**
+ * Allows staff in Order History to toggle an order between Paid and Pending/Unpaid
+ * and immediately syncs the change to AsyncStorage + Supabase.
+ */
+export const toggleOrderPaymentStatus = async (
+  orderId: string,
+  markPaid: boolean,
+  paymentMethod?: 'Cash' | 'UPI'
+): Promise<Order[]> => {
+  const existingOrders = await getOrders();
+  const nowIso = new Date().toISOString();
+
+  const updatedOrders = existingOrders.map((order) => {
+    if (order.id !== orderId) return order;
+
+    const total = Math.max(0, order.grandTotal ?? order.totalAmount ?? 0);
+
+    if (markPaid) {
+      const chosenMethod: 'Cash' | 'UPI' =
+        paymentMethod || (order.paymentMethod === 'UPI' ? 'UPI' : 'Cash');
+      const upiPaid = chosenMethod === 'UPI' ? total : 0;
+      const cashPaid = chosenMethod === 'Cash' ? total : 0;
+      const existingPayments = Array.isArray(order.payments) && order.payments.length > 0
+        ? order.payments
+        : [{ method: chosenMethod, amount: total, paidAt: nowIso }];
+
+      return {
+        ...order,
+        status: 'completed' as OrderStatus,
+        completedAt: order.completedAt || nowIso,
+        paymentStatus: 'Paid' as PaymentStatus,
+        isPaid: true,
+        paymentMethod: order.paymentMethod || chosenMethod,
+        upiPaid: (order.upiPaid || 0) + (order.cashPaid || 0) > 0 ? order.upiPaid : upiPaid,
+        cashPaid: (order.upiPaid || 0) + (order.cashPaid || 0) > 0 ? order.cashPaid : cashPaid,
+        amountPaid: total,
+        paidAmount: total,
+        balanceDue: 0,
+        payments: existingPayments,
+        updatedAt: nowIso,
+      };
+    }
+
+    return {
+      ...order,
+      paymentStatus: 'Unpaid' as PaymentStatus,
+      isPaid: false,
+      paymentMethod: undefined,
+      upiPaid: 0,
+      cashPaid: 0,
+      amountPaid: 0,
+      paidAmount: 0,
+      balanceDue: total,
+      payments: undefined,
+      updatedAt: nowIso,
+    };
+  });
+
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
+
+  try {
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   } catch {
     // Fallback
   }
@@ -1437,6 +1648,16 @@ export const updateOrderPayment = async (
         }
       }
 
+      const allActiveDone =
+        activeItems.length > 0 &&
+        activeItems.every(
+          (i) =>
+            i.status === 'completed' ||
+            (typeof i.servedQuantity === 'number' && i.servedQuantity >= (i.quantity || 1))
+        );
+      const nextStatus: OrderStatus =
+        isSettled && allActiveDone ? 'completed' : order.status;
+
       return {
         ...order,
         subtotal,
@@ -1453,6 +1674,9 @@ export const updateOrderPayment = async (
         paymentStatus,
         paymentMethod: effectiveMethod,
         payments: updatedPayments,
+        status: nextStatus,
+        completedAt:
+          nextStatus === 'completed' ? order.completedAt || nowIso : order.completedAt,
         updatedAt: nowIso,
       };
     }
@@ -2234,11 +2458,12 @@ export const getItemsSoldSummary = (orders: Order[]): ItemSalesSummary[] => {
 
     for (const item of order.items) {
       if (item.status === 'cancelled') continue;
+      const qty = typeof item.quantity === 'number' ? item.quantity : 1;
+      if (qty <= 0) continue;
       const normName = item.name ? item.name.trim().toLowerCase() : '';
       if (!normName) continue;
       const key = normName;
       const existing = itemMap.get(key);
-      const qty = typeof item.quantity === 'number' ? item.quantity : 1;
       const price = typeof item.price === 'number' ? item.price : 0;
       const rev = price * qty;
 
@@ -2339,18 +2564,19 @@ export const generateCsvFromOrders = (orders: Order[]): string => {
       cashAmount = order.payments
         .filter((p) => p.method === 'Cash')
         .reduce((s, p) => s + p.amount, 0);
-    } else if (order.paymentStatus === 'Completed') {
+    } else if (isOrderSettledPaid(order)) {
       const total = typeof order.totalAmount === 'number' ? order.totalAmount : 0;
       if (order.paymentMethod === 'UPI') {
         upiAmount = total;
       } else if (order.paymentMethod === 'Cash') {
         cashAmount = total;
-      } else if (order.paymentMethod === 'UPI + Cash') {
-        upiAmount = typeof order.amountPaid === 'number' ? order.amountPaid : total;
+      } else if (order.paymentMethod === 'UPI + Cash' || order.paymentMethod === 'Split') {
+        upiAmount = typeof order.upiPaid === 'number' ? order.upiPaid : (typeof order.amountPaid === 'number' ? order.amountPaid : total);
+        cashAmount = typeof order.cashPaid === 'number' ? order.cashPaid : 0;
       }
     }
 
-    let paymentMode = order.paymentMethod || (order.paymentStatus === 'Completed' ? 'Cash' : 'N/A');
+    let paymentMode = order.paymentMethod || (isOrderSettledPaid(order) ? 'Cash' : 'N/A');
     if (upiAmount > 0 && cashAmount > 0) {
       paymentMode = 'UPI + Cash';
     } else if (upiAmount > 0) {
@@ -2425,18 +2651,19 @@ export const generatePdfHtmlFromOrders = (orders: Order[], periodLabel: string):
       cashAmount = order.payments
         .filter((p) => p.method === 'Cash')
         .reduce((s, p) => s + p.amount, 0);
-    } else if (order.paymentStatus === 'Completed') {
+    } else if (isOrderSettledPaid(order)) {
       const total = typeof order.totalAmount === 'number' ? order.totalAmount : 0;
       if (order.paymentMethod === 'UPI') {
         upiAmount = total;
       } else if (order.paymentMethod === 'Cash') {
         cashAmount = total;
-      } else if (order.paymentMethod === 'UPI + Cash') {
-        upiAmount = typeof order.amountPaid === 'number' ? order.amountPaid : total;
+      } else if (order.paymentMethod === 'UPI + Cash' || order.paymentMethod === 'Split') {
+        upiAmount = typeof order.upiPaid === 'number' ? order.upiPaid : (typeof order.amountPaid === 'number' ? order.amountPaid : total);
+        cashAmount = typeof order.cashPaid === 'number' ? order.cashPaid : 0;
       }
     }
 
-    let paymentMode = order.paymentMethod || (order.paymentStatus === 'Completed' ? 'Cash' : 'Pending');
+    let paymentMode = order.paymentMethod || (isOrderSettledPaid(order) ? 'Cash' : 'Pending');
     if (upiAmount > 0 && cashAmount > 0) {
       paymentMode = 'UPI + Cash';
     } else if (upiAmount > 0) {
@@ -2825,25 +3052,32 @@ export const HOLIDAY_ANNOUNCEMENT_MSG =
   "Hey there! 🍣 Kōji is taking a short break and will be closed Today.\nWe’ll be back rolling fresh sushi and serving your favorites from tomorrow at our usual evening hours. See you soon!";
 
 export const extractUniqueCustomers = (ordersList: Order[]): CustomerRecord[] => {
-  const customerMap = new Map<string, CustomerRecord>();
+  interface InternalCustomer extends CustomerRecord {
+    lastVisitMs: number;
+  }
 
-  // Sort chronologically so later orders update customer name & last visit
-  const sortedOrders = [...ordersList].sort(
-    (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-  );
+  const customerMap = new Map<string, InternalCustomer>();
 
-  for (const ord of sortedOrders) {
+  // Single-pass O(N) aggregation tracking newest order timestamp per phone
+  for (let i = 0; i < ordersList.length; i++) {
+    const ord = ordersList[i];
     if (!ord.customerPhone) continue;
     const cleanPhone = ord.customerPhone.replace(/\D/g, '').slice(-10);
     if (!cleanPhone || cleanPhone.length < 10) continue;
 
-    const trimmedName = ord.customerName?.trim() || '';
+    const ordMs = Date.parse(ord.timestamp) || 0;
+    const trimmedName = ord.customerName ? ord.customerName.trim() : '';
     const existing = customerMap.get(cleanPhone);
 
     if (existing) {
       existing.visitCount += 1;
-      existing.lastVisit = ord.timestamp;
-      if (trimmedName) {
+      if (ordMs >= existing.lastVisitMs) {
+        existing.lastVisitMs = ordMs;
+        existing.lastVisit = ord.timestamp;
+        if (trimmedName) {
+          existing.name = trimmedName;
+        }
+      } else if (existing.name === 'Guest' && trimmedName) {
         existing.name = trimmedName;
       }
     } else {
@@ -2852,16 +3086,15 @@ export const extractUniqueCustomers = (ordersList: Order[]): CustomerRecord[] =>
         name: trimmedName || 'Guest',
         visitCount: 1,
         lastVisit: ord.timestamp,
+        lastVisitMs: ordMs,
       });
     }
   }
 
-  // Return sorted by visitCount descending
-  return Array.from(customerMap.values()).sort(
-    (a, b) =>
-      b.visitCount - a.visitCount ||
-      new Date(b.lastVisit).getTime() - new Date(a.lastVisit).getTime()
-  );
+  // Sort deduplicated customers once by visitCount descending, then recency
+  return Array.from(customerMap.values())
+    .sort((a, b) => b.visitCount - a.visitCount || b.lastVisitMs - a.lastVisitMs)
+    .map(({ lastVisitMs: _ms, ...record }) => record);
 };
 
 export const CONTACT_SYNC_ACCOUNT_KEY = '@koji_contact_sync_account';
