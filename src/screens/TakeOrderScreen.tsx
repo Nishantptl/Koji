@@ -42,6 +42,7 @@ import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import { useCart } from '../context/CartContext';
 import {
   saveOrder,
+  markKotBatchAsPrinted,
   getNextToken,
   getMenuItems,
   getMenuItemAvailabilityStatus,
@@ -512,7 +513,14 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
 
       // Trigger automatic station KOT print if enabled
       if (details.autoPrint) {
-        printStationKots(saved).catch(() => { });
+        printStationKots(saved)
+          .then((printed) => {
+            if (printed) {
+              return markKotBatchAsPrinted(saved.id, 0);
+            }
+            return undefined;
+          })
+          .catch(() => {});
       }
 
       // Reset cart and modal

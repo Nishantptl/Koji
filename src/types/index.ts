@@ -55,6 +55,14 @@ export interface UpiConfig {
   merchantName: string;
 }
 
+export interface KotBatch {
+  batchIndex: number; // 0 = Initial, 1 = Add-on 1, 2 = Add-on 2, ...
+  label: string;      // "Initial", "Add-on 1", "Add-on 2", etc.
+  items: CartItem[];  // Items added in this specific batch
+  createdAt: string;  // ISO timestamp
+  isPrinted: boolean;
+}
+
 export interface Order {
   id: string;
   token: string;          // Sequential format: "#01", "#02", etc.
@@ -88,6 +96,7 @@ export interface Order {
   notified?: boolean;     // True if customer has been notified via WhatsApp for the whole order
   notifiedAt?: string;    // ISO timestamp when whole order WhatsApp notification was dispatched
   isExpressDrink?: boolean; // Grab-and-go express beverage sale (Water Bottle, Diet Coke)
+  kotBatches?: KotBatch[]; // Ordered KOT dispatch batches (Initial + Add-on 1, Add-on 2, ...)
 }
 
 export interface ExpressDrinkCounts {
@@ -139,6 +148,8 @@ export interface DailyMetrics {
 export interface CustomerProfile {
   name: string;
   phone: string;
+  orderCount?: number;
+  lastOrderTimestamp?: string;
 }
 
 export interface ItemSalesSummary {
@@ -206,39 +217,6 @@ export interface KitchenWaitOptions {
   additionalKitchenQty?: number;
   ordersOverride?: Order[];
   menuItemsOverride?: MenuItem[];
-}
-
-export interface GoogleBackupAccount {
-  email: string;
-  name?: string;
-  photo?: string;
-}
-
-export interface KojiCloudBackupStats {
-  orderCount: number;
-  menuCount: number;
-}
-
-export interface KojiCloudBackupPayload {
-  version: number;
-  exportedAt: string;
-  deviceLabel: string;
-  stats: KojiCloudBackupStats;
-  data: Record<string, string>;
-}
-
-export interface GoogleDriveBackupMetadata {
-  fileId: string;
-  exportedAt: string;
-  deviceLabel?: string;
-  stats: KojiCloudBackupStats;
-}
-
-export interface RestoreBackupResult {
-  orderCount: number;
-  addedCount: number;
-  menuCount: number;
-  exportedAt: string;
 }
 
 export type SupabaseConnectionState =

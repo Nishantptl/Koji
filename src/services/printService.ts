@@ -385,7 +385,7 @@ export function wrapItemLine(qty: number, name: string, width = ROLL_WIDTH): str
 export function formatSingleKotSlip(
   order: Order,
   kot: StationKot,
-  options?: { isAddon?: boolean; addonTimeStr?: string },
+  options?: { isAddon?: boolean; addonTimeStr?: string; batchLabel?: string },
   width = ROLL_WIDTH
 ): string {
   const lines: string[] = [];
@@ -398,16 +398,25 @@ export function formatSingleKotSlip(
   lines.push(padCenter('Asian Crafted Fusion', width));
   lines.push(divider('=', width));
 
-  // 2. Station title banner (ESC/POS Bold)
-  const bannerTitle = isAddon
-    ? `*** ${kot.stationTitle.replace(' KOT', '')} (ADD-ON) ***`
-    : `*** ${kot.stationTitle} ***`;
+  // 2. Batch Header + Station Title Banner (ESC/POS Bold)
+  const rawToken = (order as any).tokenNumber || order.token || '01';
+  const tokenNumber = String(rawToken).replace(/^#+/, '');
+  const cleanLabel = options?.batchLabel?.trim();
+  let batchHeaderLine = `KOT — #${tokenNumber} (INITIAL)`;
+  if (cleanLabel === 'Full Order') {
+    batchHeaderLine = `KOT — #${tokenNumber} (FULL REPRINT)`;
+  } else if (cleanLabel && /^add-on/i.test(cleanLabel)) {
+    batchHeaderLine = `*** ${cleanLabel.toUpperCase()} — #${tokenNumber} ***`;
+  } else if (isAddon) {
+    batchHeaderLine = `*** ADD-ON — #${tokenNumber} ***`;
+  }
+  lines.push(`${ESCPOS_BOLD_ON}${padCenter(batchHeaderLine, width)}${ESCPOS_BOLD_OFF}`);
+
+  const bannerTitle = `*** ${kot.stationTitle} ***`;
   lines.push(`${ESCPOS_BOLD_ON}${padCenter(bannerTitle, width)}${ESCPOS_BOLD_OFF}`);
   lines.push(divider('=', width));
 
   // 3. Centered 2x Tall x 2x Wide Token & Order Type Line (ESC/POS Center Align + Double Size + Bold)
-  const rawToken = (order as any).tokenNumber || order.token || '01';
-  const tokenNumber = String(rawToken).replace(/^#+/, '');
   const orderTypeDisplay =
     order.orderType === 'Take Away' || order.orderType === 'Parcel'
       ? 'Parcel'
@@ -501,7 +510,7 @@ export function formatSingleKotSlip(
 export function formatAllStationKots(
   order: Order,
   itemsOverride?: CartItem[],
-  options?: { isAddon?: boolean; addonTimeStr?: string },
+  options?: { isAddon?: boolean; addonTimeStr?: string; batchLabel?: string },
   width = ROLL_WIDTH
 ): string {
   const stations = getOrderStationKots(order, itemsOverride);
@@ -900,11 +909,40 @@ export async function sendToRawBt(formattedText: string): Promise<boolean> {
 }
 
 /**
- * Print Station KOTs for an order
+ * Print Station KOTs for an order, optionally scoped to a specific batch (`batchItems`, `batchLabel`).
+ * - `batchLabel` omitted or `'Initial'` -> `KOT — #<orderNo> (INITIAL)`
+ * - `batchLabel` starting with `'Add-on'` -> `*** <UPPERCASE LABEL> — #<orderNo> ***`
+ * - `batchLabel === 'Full Order'` -> `KOT — #<orderNo> (FULL REPRINT)` using full `order.items`
  */
-export async function printStationKots(order: Order, widthOverride?: number): Promise<boolean> {
+export async function printKot(
+  order: Order,
+  batchItems?: CartItem[],
+  batchLabel?: string,
+  widthOverride?: number
+): Promise<boolean> {
   const width = widthOverride ?? (await getPaperWidthPreference());
-  const content = formatAllStationKots(order, undefined, undefined, width);
+  const cleanLabel = batchLabel?.trim();
+  const isFullReprint = cleanLabel === 'Full Order';
+  const isAddonBatch = Boolean(cleanLabel && /^add-on/i.test(cleanLabel));
+  const targetItems = isFullReprint ? order.items : (batchItems ?? order.items);
+
+  const addonTimeStr = isAddonBatch
+    ? formatTime(
+        targetItems.find((i) => i.addedAt)?.addedAt || new Date().toISOString()
+      )
+    : undefined;
+
+  const content = formatAllStationKots(
+    order,
+    targetItems,
+    {
+      isAddon: isAddonBatch,
+      addonTimeStr,
+      batchLabel: cleanLabel || 'Initial',
+    },
+    width
+  );
+
   if (!content) {
     console.warn('No active kitchen items found for this order.');
     return false;
@@ -913,15 +951,23 @@ export async function printStationKots(order: Order, widthOverride?: number): Pr
 }
 
 /**
+ * Print Station KOTs for an order
+ */
+export async function printStationKots(
+  order: Order,
+  widthOverride?: number
+): Promise<boolean> {
+  return printKot(order, undefined, 'Initial', widthOverride);
+}
+
+/**
  * Print Station KOTs ONLY for newly added, unprinted add-on items.
- * Banners:
- * "*** [STATION NAME] (ADD-ON) ***"
- * "Ref Token: #[token] | Add-on Time: [hh:mm AM/PM]"
  */
 export async function printAddonStationKots(
   order: Order,
   unprintedAddons: CartItem[],
-  widthOverride?: number
+  widthOverride?: number,
+  batchLabel = 'Add-on'
 ): Promise<boolean> {
   const activeUnprinted = unprintedAddons.filter(
     (i) => i.status !== 'cancelled' && i.quantity > 0
@@ -930,28 +976,7 @@ export async function printAddonStationKots(
     return false;
   }
 
-  const width = widthOverride ?? (await getPaperWidthPreference());
-
-  // Determine add-on timestamp from items
-  const latestAddedAt =
-    activeUnprinted.find((i) => i.addedAt)?.addedAt || new Date().toISOString();
-  const addonTimeStr = formatTime(latestAddedAt);
-
-  const content = formatAllStationKots(
-    order,
-    activeUnprinted,
-    {
-      isAddon: true,
-      addonTimeStr,
-    },
-    width
-  );
-
-  if (!content) {
-    return false;
-  }
-
-  return sendToRawBt(content);
+  return printKot(order, activeUnprinted, batchLabel, widthOverride);
 }
 
 /**

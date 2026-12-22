@@ -709,9 +709,15 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
       if (shouldPrintKot && targetOrder) {
         // Dispatched via "Save & Print Update KOT" button
         if (unprintedAddons.length > 0) {
+          const nextBatchIndex =
+            targetOrder.kotBatches && targetOrder.kotBatches.length > 0
+              ? targetOrder.kotBatches.length
+              : 1;
           const printed = await printAddonStationKots(
             { ...targetOrder, notes: orderNotes || targetOrder.notes },
-            unprintedAddons
+            unprintedAddons,
+            undefined,
+            `Add-on ${nextBatchIndex}`
           );
           if (printed) {
             const nowIso = new Date().toISOString();
@@ -731,9 +737,15 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
         }
       } else if (unprintedAddons.length > 0 && targetOrder) {
         // Auto-dispatch KOT print for newly added add-on dishes
+        const nextBatchIndex =
+          targetOrder.kotBatches && targetOrder.kotBatches.length > 0
+            ? targetOrder.kotBatches.length
+            : 1;
         const printed = await printAddonStationKots(
           { ...targetOrder, notes: orderNotes || targetOrder.notes },
-          unprintedAddons
+          unprintedAddons,
+          undefined,
+          `Add-on ${nextBatchIndex}`
         );
         if (printed) {
           const nowIso = new Date().toISOString();
@@ -1225,6 +1237,10 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
         visible={!!printingOrder}
         order={printingOrder}
         onClose={() => setPrintingOrder(null)}
+        onOrderUpdated={(updatedOrders) => {
+          setOrders(updatedOrders);
+          onOrdersChanged?.();
+        }}
       />
 
       {/* Payment Pending Modal (Rush Safeguard via KojiConfirmModal) */}

@@ -1,4 +1,4 @@
-import { AvailabilityStatus, MenuItem, Order } from '../types';
+import { AvailabilityStatus, KotBatch, MenuItem, Order } from '../types';
 
 /**
  * Formats a Date or ISO timestamp into local device `YYYY-MM-DD` (never UTC),
@@ -231,5 +231,25 @@ export function insertMenuItemInCategoryOrder(
     ...items.slice(0, insertIndex),
     newItem,
     ...items.slice(insertIndex),
+  ];
+}
+
+/**
+ * Returns `order.kotBatches` when present and non-empty; otherwise synthesizes
+ * a single `Initial` batch from `order.items` (`isPrinted: true`) for legacy orders.
+ */
+export function getOrderKotBatches(order: Order): KotBatch[] {
+  if (Array.isArray(order.kotBatches) && order.kotBatches.length > 0) {
+    return order.kotBatches;
+  }
+  const activeItems = Array.isArray(order.items) ? order.items : [];
+  return [
+    {
+      batchIndex: 0,
+      label: 'Initial',
+      items: activeItems,
+      createdAt: order.createdAt || order.timestamp || new Date().toISOString(),
+      isPrinted: true,
+    },
   ];
 }

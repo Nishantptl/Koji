@@ -16,7 +16,6 @@ import {
   FileText,
   CheckCircle2,
   AlertCircle,
-  Sparkles,
   Printer,
   Check,
   Banknote,
@@ -31,8 +30,8 @@ import QRCode from 'react-native-qrcode-svg';
 import * as Haptics from 'expo-haptics';
 import {
   CartItem,
-  CustomerProfile,
   MenuItem,
+  Order,
   OrderType,
   PaymentMethod,
   PaymentStatus,
@@ -41,7 +40,15 @@ import {
 import { VegBadge } from './VegBadge';
 import { TokenBadge } from './TokenBadge';
 import { KojiConfirmModal, KojiConfirmModalProps } from './KojiConfirmModal';
-import { getCustomerProfiles, getUpiConfig } from '../services/storage';
+import { CustomerSuggestionsDropdown } from './CustomerSuggestionsDropdown';
+import {
+  IndexedCustomer,
+  buildCustomerIndex,
+  getJointCustomerSuggestions,
+  normalizePhone,
+} from '../utils/customerAutocomplete';
+import { getOrders, getUpiConfig } from '../services/storage';
+import { subscribeToOrdersSync } from '../services/supabaseSyncService';
 import {
   getAutoPrintPreference,
   setAutoPrintPreference,
@@ -102,8 +109,8 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
   const [discountPercentInput, setDiscountPercentInput] = useState<string>('');
   const [orderType, setOrderType] = useState<OrderType>('Dine-in');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [profiles, setProfiles] = useState<CustomerProfile[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [activeSuggestionField, setActiveSuggestionField] = useState<'name' | 'phone' | null>(null);
   const [autoPrint, setAutoPrint] = useState<boolean>(true);
   const [confirmModal, setConfirmModal] = useState<KojiConfirmModalProps | null>(null);
 
@@ -124,15 +131,27 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
   const discountAmount = Math.round((subtotal * discountPercent) / 100);
   const finalTotal = Math.max(0, subtotal - discountAmount);
 
-  // Load customer profiles, autoPrint preference, and upiConfig
+  // Load orders for returning customer autocomplete, autoPrint preference, and upiConfig
   useEffect(() => {
     let isMounted = true;
-    getCustomerProfiles()
-      .then((data) => {
-        if (isMounted) setProfiles(data);
-      })
-      .catch(() => {});
+    const loadOrders = () => {
+      getOrders()
+        .then((data) => {
+          if (isMounted) setOrders(data);
+        })
+        .catch(() => {});
+    };
+    loadOrders();
+    const unsubOrders = subscribeToOrdersSync(loadOrders);
 
+    return () => {
+      isMounted = false;
+      unsubOrders();
+    };
+  }, [nextToken]);
+
+  useEffect(() => {
+    let isMounted = true;
     getAutoPrintPreference()
       .then((pref) => {
         if (isMounted) setAutoPrint(pref);
@@ -238,19 +257,20 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
       ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(merchantName)}&am=${splitUpiNum.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Token ${nextTokenClean}`)}`
       : '';
 
-  const filteredSuggestions = useMemo(() => {
-    const q = customerName.trim().toLowerCase();
-    if (!q) return [];
-    return profiles.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4);
-  }, [customerName, profiles]);
+  const customerIndex = useMemo(() => buildCustomerIndex(orders), [orders]);
 
-  const handleSelectProfile = (profile: CustomerProfile) => {
+  const filteredSuggestions = useMemo(() => {
+    if (!activeSuggestionField) return [];
+    return getJointCustomerSuggestions(customerIndex, customerName, customerPhone);
+  }, [activeSuggestionField, customerIndex, customerName, customerPhone]);
+
+  const handleSelectProfile = (customer: IndexedCustomer) => {
     try {
       Haptics.selectionAsync();
     } catch {}
-    setCustomerName(profile.name);
-    setCustomerPhone(profile.phone);
-    setShowSuggestions(false);
+    setCustomerName(customer.name);
+    setCustomerPhone(normalizePhone(customer.phone));
+    setActiveSuggestionField(null);
     if (validationError) setValidationError(null);
   };
 
@@ -363,6 +383,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
     setSelectedPaymentMethod(null);
     setSplitUpiInput('');
     setSplitCashInput('');
+    setActiveSuggestionField(null);
     setValidationError(null);
   };
 
@@ -552,10 +573,10 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                 placeholder="Customer Name *"
                 placeholderTextColor={COLORS.slate}
                 value={customerName}
-                onFocus={() => setShowSuggestions(true)}
+                onFocus={() => setActiveSuggestionField('name')}
                 onChangeText={(text) => {
                   setCustomerName(text);
-                  setShowSuggestions(true);
+                  setActiveSuggestionField('name');
                   if (validationError) setValidationError(null);
                 }}
                 autoCapitalize="words"
@@ -565,7 +586,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                 <TouchableOpacity
                   onPress={() => {
                     setCustomerName('');
-                    setShowSuggestions(false);
+                    setActiveSuggestionField(null);
                   }}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   style={styles.clearInputBtn}
@@ -575,52 +596,13 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
               )}
             </View>
 
-            {/* Suggestions dropdown */}
-            {showSuggestions && filteredSuggestions.length > 0 && (
-              <View style={styles.suggestionsBox}>
-                <View style={styles.suggestionsHeader}>
-                  <View style={styles.suggestionsHeaderLeft}>
-                    <Sparkles size={11} color={COLORS.amber} />
-                    <Text style={styles.suggestionsHeaderTitle}>
-                      RETURNING CUSTOMERS
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => setShowSuggestions(false)}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                  >
-                    <X size={11} color={COLORS.slate} />
-                  </TouchableOpacity>
-                </View>
-
-                {filteredSuggestions.map((profile, idx) => {
-                  const isLast = idx === filteredSuggestions.length - 1;
-                  return (
-                    <TouchableOpacity
-                      key={`${profile.name}_${profile.phone}`}
-                      activeOpacity={0.7}
-                      onPress={() => handleSelectProfile(profile)}
-                      style={[
-                        styles.suggestionRow,
-                        isLast && styles.suggestionRowLast,
-                      ]}
-                    >
-                      <View style={styles.suggestionLeft}>
-                        <View style={styles.suggestionAvatar}>
-                          <Text style={styles.suggestionAvatarText}>
-                            {profile.name.charAt(0).toUpperCase()}
-                          </Text>
-                        </View>
-                        <Text style={styles.suggestionName}>{profile.name}</Text>
-                      </View>
-                      <View style={styles.suggestionRight}>
-                        <Phone size={11} color={COLORS.slate} />
-                        <Text style={styles.suggestionPhone}>{profile.phone}</Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+            {/* Suggestions dropdown (Name Search) */}
+            {activeSuggestionField === 'name' && filteredSuggestions.length > 0 && (
+              <CustomerSuggestionsDropdown
+                suggestions={filteredSuggestions}
+                onSelect={handleSelectProfile}
+                onDismiss={() => setActiveSuggestionField(null)}
+              />
             )}
 
             {/* Phone input */}
@@ -633,9 +615,11 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                 placeholder="10-Digit Mobile Number *"
                 placeholderTextColor={COLORS.slate}
                 value={customerPhone}
+                onFocus={() => setActiveSuggestionField('phone')}
                 onChangeText={(text) => {
                   const cleaned = text.replace(/[^0-9]/g, '').slice(0, 10);
                   setCustomerPhone(cleaned);
+                  setActiveSuggestionField('phone');
                   if (validationError) setValidationError(null);
                 }}
                 keyboardType="numeric"
@@ -655,6 +639,15 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                 </Text>
               )}
             </View>
+
+            {/* Suggestions dropdown (Phone Search) */}
+            {activeSuggestionField === 'phone' && filteredSuggestions.length > 0 && (
+              <CustomerSuggestionsDropdown
+                suggestions={filteredSuggestions}
+                onSelect={handleSelectProfile}
+                onDismiss={() => setActiveSuggestionField(null)}
+              />
+            )}
 
             {/* Special Instructions multiline */}
             <View style={styles.inputWrapperMultiline}>

@@ -13,6 +13,7 @@ import {
   MenuItem,
   AvailabilityStatus,
   CartItem,
+  KotBatch,
   DailyMetrics,
   DateRangeOption,
   CustomerProfile,
@@ -32,9 +33,11 @@ import {
   OrderDiscountInput,
 } from '../types';
 import defaultMenuSeed from '../data/menu.json';
+import { buildCustomerIndex } from '../utils/customerAutocomplete';
 import {
   getLocalDateKey,
   getMenuItemAvailabilityStatus,
+  getOrderKotBatches,
   insertMenuItemInCategoryOrder,
   isOrderSettledPaid,
   normalizeMenuCategory,
@@ -53,6 +56,7 @@ import {
 
 export {
   getMenuItemAvailabilityStatus,
+  getOrderKotBatches,
   insertMenuItemInCategoryOrder,
   isOrderSettledPaid,
   resetStaleSoldOutItems,
@@ -988,12 +992,20 @@ export const saveOrder = async (orderData: OrderInput): Promise<Order> => {
         : 'Dine-in';
 
   const nowIso = new Date().toISOString();
+  const initialBatch: KotBatch = {
+    batchIndex: 0,
+    label: 'Initial',
+    items: itemsWithStatus.map((i) => ({ ...i })),
+    createdAt: nowIso,
+    isPrinted: false,
+  };
   const newOrder: Order = {
     ...orderData,
     orderType,
     subtotal,
     discount,
     items: itemsWithStatus,
+    kotBatches: orderData.kotBatches ?? [initialBatch],
     grandTotal: totalAmount,
     totalAmount,
     amountPaid,
@@ -1695,6 +1707,60 @@ export const updateOrderPayment = async (
 };
 
 /**
+ * Builds the updated `kotBatches` array when editing an order's items:
+ * - Backfills batch 0 ("Initial", isPrinted: true) for legacy orders without `kotBatches`.
+ * - Syncs edited/printed item properties into existing batches.
+ * - Appends a new `"Add-on N"` batch when newly added items are present.
+ */
+function buildUpdatedKotBatches(
+  order: Order,
+  sanitizedItems: CartItem[],
+  nowIso: string
+): KotBatch[] {
+  const sanitizedById = new Map<string, CartItem>();
+  for (const item of sanitizedItems) {
+    sanitizedById.set(item.id, item);
+  }
+
+  const baseBatches: KotBatch[] =
+    Array.isArray(order.kotBatches) && order.kotBatches.length > 0
+      ? order.kotBatches.map((b) => ({
+          ...b,
+          items: b.items
+            .map((bi) => sanitizedById.get(bi.id))
+            .filter((bi): bi is CartItem => Boolean(bi)),
+        }))
+      : [
+          {
+            batchIndex: 0,
+            label: 'Initial',
+            items: order.items
+              .map((orig) => sanitizedById.get(orig.id))
+              .filter((orig): orig is CartItem => Boolean(orig)),
+            createdAt: order.createdAt || order.timestamp || nowIso,
+            isPrinted: true,
+          },
+        ];
+
+  const existingOrderIds = new Set(order.items.map((orig) => orig.id));
+  const newlyAddedItems = sanitizedItems.filter((item) => !existingOrderIds.has(item.id));
+
+  if (newlyAddedItems.length > 0) {
+    const nextIndex = baseBatches.length;
+    const allNewPrinted = newlyAddedItems.every((i) => i.isPrinted === true);
+    baseBatches.push({
+      batchIndex: nextIndex,
+      label: `Add-on ${nextIndex}`,
+      items: newlyAddedItems.map((i) => ({ ...i })),
+      createdAt: nowIso,
+      isPrinted: allNewPrinted,
+    });
+  }
+
+  return baseBatches;
+}
+
+/**
  * Updates the items list for an active ticket (live editing & adding new dishes).
  * Recomputes totalAmount, amountPaid, balanceDue, and paymentStatus.
  * If order has unserved items, sets status to 'preparing'.
@@ -1759,10 +1825,12 @@ export const updateOrderItems = async (
       });
 
       const isPreparing = hasUnservedItems || hadNewItems || order.status === 'preparing';
+      const nextBatches = buildUpdatedKotBatches(order, sanitizedItems, nowIso);
 
       return {
         ...order,
         items: sanitizedItems,
+        kotBatches: nextBatches,
         notes: orderNotes !== undefined ? orderNotes : order.notes,
         grandTotal: newTotal,
         totalAmount: newTotal,
@@ -2091,10 +2159,12 @@ export const updateOrderItemsWithRefund = async (
       });
 
       const isPreparing = hasUnservedItems || hadNewItems || order.status === 'preparing';
+      const nextBatches = buildUpdatedKotBatches(order, sanitizedItems, nowIso);
 
       return {
         ...order,
         items: sanitizedItems,
+        kotBatches: nextBatches,
         notes: orderNotes !== undefined ? orderNotes : order.notes,
         grandTotal: newTotal,
         totalAmount: newTotal,
@@ -2147,9 +2217,92 @@ export const markOrderItemsAsPrinted = async (
         }
         return item;
       });
-      return { ...order, items: updatedItems, updatedAt: nowIso };
+      const updatedBatches = Array.isArray(order.kotBatches)
+        ? order.kotBatches.map((batch) => {
+            if (!itemIds) {
+              return {
+                ...batch,
+                isPrinted: true,
+                items: batch.items.map((i) => ({
+                  ...i,
+                  isPrinted: true,
+                  printedAt: i.printedAt || nowIso,
+                })),
+              };
+            }
+            const batchItemIds = new Set(batch.items.map((i) => i.id));
+            const touchesBatch = itemIds.some((id) => batchItemIds.has(id));
+            if (!touchesBatch) return batch;
+            const nextBatchItems = batch.items.map((i) =>
+              itemIds.includes(i.id)
+                ? { ...i, isPrinted: true, printedAt: i.printedAt || nowIso }
+                : i
+            );
+            return {
+              ...batch,
+              isPrinted: nextBatchItems.every((i) => i.isPrinted === true),
+              items: nextBatchItems,
+            };
+          })
+        : order.kotBatches;
+      return {
+        ...order,
+        items: updatedItems,
+        kotBatches: updatedBatches,
+        updatedAt: nowIso,
+      };
     }
     return order;
+  });
+
+  await persistUpdatedOrderAndSync(updatedOrders, orderId);
+  return updatedOrders;
+};
+
+/**
+ * Marks a specific KOT batch (`batchIndex`) as printed (`isPrinted = true`) and
+ * syncs the updated order to AsyncStorage & Supabase.
+ */
+export const markKotBatchAsPrinted = async (
+  orderId: string,
+  batchIndex: number
+): Promise<Order[]> => {
+  const existingOrders = await getOrders();
+  const nowIso = new Date().toISOString();
+
+  const updatedOrders = existingOrders.map((order) => {
+    if (order.id !== orderId) return order;
+
+    const batches = getOrderKotBatches(order);
+    const targetBatch = batches.find((b) => b.batchIndex === batchIndex);
+    const batchItemIds = new Set((targetBatch?.items || []).map((i) => i.id));
+
+    const updatedBatches = batches.map((b) =>
+      b.batchIndex === batchIndex
+        ? {
+            ...b,
+            isPrinted: true,
+            items: b.items.map((i) => ({
+              ...i,
+              isPrinted: true,
+              printedAt: i.printedAt || nowIso,
+            })),
+          }
+        : b
+    );
+
+    const updatedItems = order.items.map((item) =>
+      batchItemIds.has(item.id)
+        ? { ...item, isPrinted: true, printedAt: item.printedAt || nowIso }
+        : item
+    );
+
+    return {
+      ...order,
+      items: updatedItems,
+      kotBatches: updatedBatches,
+      updatedAt: nowIso,
+    };
   });
 
   await persistUpdatedOrderAndSync(updatedOrders, orderId);
@@ -2343,24 +2496,7 @@ export const getNextToken = async (): Promise<string> => {
  */
 export const getCustomerProfiles = async (): Promise<CustomerProfile[]> => {
   const orders = await getOrders();
-  const profiles: CustomerProfile[] = [];
-  const seen = new Set<string>();
-
-  for (let i = orders.length - 1; i >= 0; i--) {
-    const o = orders[i];
-    const name = o.customerName?.trim();
-    const phone = o.customerPhone?.trim();
-
-    if (name && phone && /^[0-9]{10}$/.test(phone)) {
-      const key = `${name.toLowerCase()}_${phone}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        profiles.push({ name, phone });
-      }
-    }
-  }
-
-  return profiles;
+  return buildCustomerIndex(orders).filter((c) => c.phone.length === 10);
 };
 
 // ==========================================

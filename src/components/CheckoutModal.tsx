@@ -18,7 +18,6 @@ import {
   FileText,
   CheckCircle2,
   AlertCircle,
-  Sparkles,
   Printer,
   Check,
   Banknote,
@@ -27,11 +26,18 @@ import {
 } from 'lucide-react-native';
 import QRCode from 'react-native-qrcode-svg';
 import * as Haptics from 'expo-haptics';
-import { CartItem, CustomerProfile, OrderType, PaymentMethod, PaymentStatus, UpiConfig } from '../types';
+import { CartItem, Order, OrderType, PaymentMethod, PaymentStatus, UpiConfig } from '../types';
 import { KojiConfirmModal, KojiConfirmModalProps } from './KojiConfirmModal';
 import { VegBadge } from './VegBadge';
 import { TokenBadge } from './TokenBadge';
-import { getCustomerProfiles, getUpiConfig } from '../services/storage';
+import { CustomerSuggestionsDropdown } from './CustomerSuggestionsDropdown';
+import {
+  IndexedCustomer,
+  buildCustomerIndex,
+  getJointCustomerSuggestions,
+  normalizePhone,
+} from '../utils/customerAutocomplete';
+import { getOrders, getUpiConfig } from '../services/storage';
 import {
   getAutoPrintPreference,
   setAutoPrintPreference,
@@ -88,8 +94,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [discountPercentInput, setDiscountPercentInput] = useState<string>('');
   const [orderType, setOrderType] = useState<OrderType>('Dine-in');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [profiles, setProfiles] = useState<CustomerProfile[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [activeSuggestionField, setActiveSuggestionField] = useState<'name' | 'phone' | null>(null);
   const [autoPrint, setAutoPrint] = useState<boolean>(true);
   const [customerSectionY, setCustomerSectionY] = useState<number>(260);
   const [confirmModal, setConfirmModal] = useState<KojiConfirmModalProps | null>(null);
@@ -129,13 +135,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const discountAmount = Math.round((subtotal * discountPercent) / 100);
   const finalTotal = Math.max(0, subtotal - discountAmount);
 
-  // Load returning customer profiles, auto-print preference, and UPI config
+  // Load orders for returning customer autocomplete, auto-print preference, and UPI config
   useEffect(() => {
     let isMounted = true;
     if (visible) {
-      getCustomerProfiles()
+      getOrders()
         .then((data) => {
-          if (isMounted) setProfiles(data);
+          if (isMounted) setOrders(data);
         })
         .catch(() => {});
 
@@ -246,34 +252,37 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(merchantName)}&am=${splitUpiNum.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Token ${nextTokenClean}`)}`
     : '';
 
-  // Filter returning customer suggestions
+  // Deduplicated customer index keyed on orders
+  const customerIndex = useMemo(() => buildCustomerIndex(orders), [orders]);
+
+  // Filter returning customer suggestions (joint name prefix + 1-digit phone narrowing)
   const filteredSuggestions = useMemo(() => {
-    const q = customerName.trim().toLowerCase();
-    if (!q) return [];
-    return profiles
-      .filter((p) => p.name.toLowerCase().includes(q))
-      .slice(0, 4);
-  }, [customerName, profiles]);
+    if (!activeSuggestionField) return [];
+    return getJointCustomerSuggestions(customerIndex, customerName, customerPhone);
+  }, [activeSuggestionField, customerIndex, customerName, customerPhone]);
 
   // When matching returning customers appear, keep dropdown smoothly in full view
   useEffect(() => {
-    if (showSuggestions && filteredSuggestions.length > 0) {
+    if (activeSuggestionField && filteredSuggestions.length > 0) {
       setTimeout(() => {
         scrollViewRef.current?.scrollTo({
-          y: Math.max(0, customerSectionY - 15),
+          y: Math.max(
+            0,
+            activeSuggestionField === 'phone' ? customerSectionY + 45 : customerSectionY - 15
+          ),
           animated: true,
         });
       }, 100);
     }
-  }, [showSuggestions, filteredSuggestions.length, customerSectionY]);
+  }, [activeSuggestionField, filteredSuggestions.length, customerSectionY]);
 
-  const handleSelectProfile = (profile: CustomerProfile) => {
+  const handleSelectProfile = (customer: IndexedCustomer) => {
     try {
       Haptics.selectionAsync();
     } catch {}
-    setCustomerName(profile.name);
-    setCustomerPhone(profile.phone);
-    setShowSuggestions(false);
+    setCustomerName(customer.name);
+    setCustomerPhone(normalizePhone(customer.phone));
+    setActiveSuggestionField(null);
     if (validationError) setValidationError(null);
   };
 
@@ -392,11 +401,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setSelectedPaymentMethod(null);
     setSplitUpiInput('');
     setSplitCashInput('');
+    setActiveSuggestionField(null);
     setValidationError(null);
   };
 
   const handleClose = () => {
     setValidationError(null);
+    setActiveSuggestionField(null);
     setDiscountPercentInput('');
     setOrderType('Dine-in');
     setSelectedPaymentMethod(null);
@@ -569,12 +580,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       placeholderTextColor={COLORS.slate}
                       value={customerName}
                       onFocus={() => {
-                        setShowSuggestions(true);
+                        setActiveSuggestionField('name');
                         scrollToCustomerName();
                       }}
                       onChangeText={(text) => {
                         setCustomerName(text);
-                        setShowSuggestions(true);
+                        setActiveSuggestionField('name');
                         if (validationError) setValidationError(null);
                       }}
                       autoCapitalize="words"
@@ -584,7 +595,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <TouchableOpacity
                         onPress={() => {
                           setCustomerName('');
-                          setShowSuggestions(false);
+                          setActiveSuggestionField(null);
                         }}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         style={styles.clearInputBtn}
@@ -594,57 +605,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     )}
                   </View>
 
-                  {/* Returning Customer Auto-Suggestions Dropdown */}
-                  {showSuggestions && filteredSuggestions.length > 0 && (
-                    <View style={styles.suggestionsBox}>
-                      <View style={styles.suggestionsHeader}>
-                        <View style={styles.suggestionsHeaderLeft}>
-                          <Sparkles size={12} color={COLORS.amber} />
-                          <Text style={styles.suggestionsHeaderTitle}>
-                            RETURNING CUSTOMERS
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          onPress={() => setShowSuggestions(false)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <X size={12} color={COLORS.slate} />
-                        </TouchableOpacity>
-                      </View>
-
-                      {filteredSuggestions.map((profile, idx) => {
-                        const isLast = idx === filteredSuggestions.length - 1;
-                        return (
-                          <TouchableOpacity
-                            key={`${profile.name}_${profile.phone}`}
-                            activeOpacity={0.7}
-                            onPress={() => handleSelectProfile(profile)}
-                            style={[
-                              styles.suggestionRow,
-                              isLast && styles.suggestionRowLast,
-                            ]}
-                          >
-                            <View style={styles.suggestionLeft}>
-                              <View style={styles.suggestionAvatar}>
-                                <Text style={styles.suggestionAvatarText}>
-                                  {profile.name.charAt(0).toUpperCase()}
-                                </Text>
-                              </View>
-                              <Text style={styles.suggestionName}>
-                                {profile.name}
-                              </Text>
-                            </View>
-
-                            <View style={styles.suggestionRight}>
-                              <Phone size={11} color={COLORS.slate} />
-                              <Text style={styles.suggestionPhone}>
-                                {profile.phone}
-                              </Text>
-                            </View>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
+                  {/* Returning Customer Auto-Suggestions Dropdown (Name Search) */}
+                  {activeSuggestionField === 'name' && filteredSuggestions.length > 0 && (
+                    <CustomerSuggestionsDropdown
+                      suggestions={filteredSuggestions}
+                      onSelect={handleSelectProfile}
+                      onDismiss={() => setActiveSuggestionField(null)}
+                    />
                   )}
 
                   {/* Contact Number (Mandatory 10 Digits) */}
@@ -658,12 +625,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       placeholderTextColor={COLORS.slate}
                       value={customerPhone}
                       onFocus={() => {
+                        setActiveSuggestionField('phone');
                         scrollToCustomerPhone();
                       }}
                       onChangeText={(text) => {
                         // Allow only numeric digits
                         const cleaned = text.replace(/[^0-9]/g, '').slice(0, 10);
                         setCustomerPhone(cleaned);
+                        setActiveSuggestionField('phone');
                         if (validationError) setValidationError(null);
                       }}
                       keyboardType="numeric"
@@ -683,6 +652,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       </Text>
                     )}
                   </View>
+
+                  {/* Returning Customer Auto-Suggestions Dropdown (Phone Search) */}
+                  {activeSuggestionField === 'phone' && filteredSuggestions.length > 0 && (
+                    <CustomerSuggestionsDropdown
+                      suggestions={filteredSuggestions}
+                      onSelect={handleSelectProfile}
+                      onDismiss={() => setActiveSuggestionField(null)}
+                    />
+                  )}
 
                   {/* Cooking / Verbal Notes */}
                   <View style={styles.inputWrapperMultiline}>
