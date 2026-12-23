@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, Image, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { Plus, Minus, Utensils, Ban, PauseCircle } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -6,7 +6,9 @@ import { MenuItem } from '../types';
 import { getMenuItemAvailabilityStatus } from '../services/orderMerge';
 import { VegBadge } from './VegBadge';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
+import { ThemeColors } from '../theme/colors';
+import { FONTS, SPACING } from '../constants/theme';
 
 interface MenuItemCardProps {
   item: MenuItem;
@@ -26,6 +28,8 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
   style,
 }) => {
   const { isTablet } = useResponsiveLayout();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const isInCart = quantity > 0;
   const availabilityStatus = getMenuItemAvailabilityStatus(item);
   const isAvailable = availabilityStatus === 'available';
@@ -82,7 +86,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
           />
         ) : (
           <View style={styles.thumbnailFallback}>
-            <Utensils size={18} color={COLORS.natural} />
+            <Utensils size={18} color={colors.textSecondary} />
           </View>
         )}
         {isSoldOut && (
@@ -140,12 +144,12 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
           <View style={styles.actionContainer}>
             {isSoldOut ? (
               <View style={styles.soldOutButton}>
-                <Ban size={11} color="#B45309" />
+                <Ban size={11} color={colors.warningText} />
                 <Text style={styles.soldOutButtonText}>SOLD OUT</Text>
               </View>
             ) : isOffMenu ? (
               <View style={styles.offMenuButton}>
-                <PauseCircle size={11} color="#475569" />
+                <PauseCircle size={11} color={colors.slateText} />
                 <Text style={styles.offMenuButtonText}>OFF MENU</Text>
               </View>
             ) : isInCart ? (
@@ -156,7 +160,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
                   onPress={handleMinus}
                   activeOpacity={0.7}
                 >
-                  <Minus size={13} color={COLORS.white} strokeWidth={2.6} />
+                  <Minus size={13} color={colors.onPrimary} strokeWidth={2.6} />
                 </TouchableOpacity>
 
                 <Text style={styles.stepperQty}>{quantity}</Text>
@@ -167,7 +171,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
                   onPress={handlePlus}
                   activeOpacity={0.7}
                 >
-                  <Plus size={13} color={COLORS.white} strokeWidth={2.6} />
+                  <Plus size={13} color={colors.onPrimary} strokeWidth={2.6} />
                 </TouchableOpacity>
               </View>
             ) : (
@@ -176,7 +180,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
                 onPress={handlePlus}
                 style={styles.addButton}
               >
-                <Plus size={13} color={COLORS.forest} strokeWidth={2.6} />
+                <Plus size={13} color={colors.primaryAccentText} strokeWidth={2.6} />
                 <Text style={styles.addButtonText}>ADD</Text>
               </TouchableOpacity>
             )}
@@ -219,236 +223,244 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: COLORS.white,
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    marginHorizontal: SPACING.lg,
-    marginBottom: 8,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    shadowColor: COLORS.forest,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  cardTablet: {
-    paddingHorizontal: 10,
-  },
-  cardActive: {
-    borderColor: COLORS.amber,
-    backgroundColor: COLORS.amberTint,
-    shadowOpacity: 0.1,
-    elevation: 3,
-  },
-  cardDisabled: {
-    opacity: 0.62,
-    backgroundColor: '#FCF8F2',
-    borderColor: '#F3DFC1',
-  },
-  cardOffMenu: {
-    opacity: 0.56,
-    backgroundColor: '#F4F6F8',
-    borderColor: '#DCE2E8',
-  },
-  contentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  thumbnailWrapper: {
-    width: 56,
-    height: 56,
-    borderRadius: 10,
-    overflow: 'hidden',
-    backgroundColor: COLORS.sage,
-    marginRight: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    position: 'relative',
-  },
-  thumbnail: {
-    width: 56,
-    height: 56,
-  },
-  thumbnailFallback: {
-    width: 56,
-    height: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.sage,
-  },
-  soldOutOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(180, 83, 9, 0.78)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  offMenuOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(71, 85, 105, 0.80)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  soldOutOverlayText: {
-    color: COLORS.white,
-    fontSize: 8,
-    ...FONTS.heavy,
-    letterSpacing: 0.5,
-  },
-  rightCol: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  titleWithVeg: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flex: 1,
-    paddingRight: 4,
-  },
-  name: {
-    fontSize: 15,
-    color: COLORS.forest,
-    ...FONTS.bold,
-    lineHeight: 19,
-    flex: 1,
-  },
-  nameTablet: {
-    fontSize: 13.5,
-    lineHeight: 17,
-  },
-  textDisabled: {
-    color: COLORS.slate,
-  },
-  soldOutBadge: {
-    backgroundColor: COLORS.amberTint,
-    borderWidth: 1,
-    borderColor: '#F59E0B',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-  },
-  soldOutBadgeText: {
-    fontSize: 9,
-    color: '#B45309',
-    ...FONTS.heavy,
-    letterSpacing: 0.4,
-  },
-  offMenuBadge: {
-    backgroundColor: '#E2E8F0',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-  },
-  offMenuBadgeText: {
-    fontSize: 9,
-    color: '#475569',
-    ...FONTS.heavy,
-    letterSpacing: 0.4,
-  },
-  bottomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 6,
-  },
-  priceContainer: {
-    justifyContent: 'center',
-  },
-  priceText: {
-    fontSize: 15,
-    color: COLORS.forest,
-    ...FONTS.heavy,
-  },
-  actionContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 12,
-    paddingVertical: 4.5,
-    borderRadius: 16,
-    borderWidth: 1.4,
-    borderColor: COLORS.forest,
-    backgroundColor: COLORS.white,
-  },
-  addButtonText: {
-    fontSize: 11.5,
-    color: COLORS.forest,
-    ...FONTS.heavy,
-    letterSpacing: 0.5,
-  },
-  soldOutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#F59E0B',
-    backgroundColor: COLORS.amberTint,
-  },
-  soldOutButtonText: {
-    fontSize: 9.5,
-    color: '#B45309',
-    ...FONTS.heavy,
-    letterSpacing: 0.3,
-  },
-  offMenuButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#E2E8F0',
-  },
-  offMenuButtonText: {
-    fontSize: 9.5,
-    color: '#475569',
-    ...FONTS.heavy,
-    letterSpacing: 0.3,
-  },
-  stepperPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.forest,
-    borderRadius: 16,
-    paddingHorizontal: 6,
-    paddingVertical: 3.5,
-    gap: 6,
-    shadowColor: COLORS.forest,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  stepperButton: {
-    padding: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepperQty: {
-    fontSize: 12.5,
-    color: COLORS.white,
-    ...FONTS.heavy,
-    minWidth: 14,
-    textAlign: 'center',
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      overflow: 'hidden',
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      marginHorizontal: SPACING.lg,
+      marginBottom: 8,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.05,
+      shadowRadius: 4,
+      elevation: 2,
+    },
+    cardTablet: {
+      paddingHorizontal: 10,
+    },
+    cardActive: {
+      borderColor: colors.amberBorder,
+      backgroundColor: colors.warningBg,
+      shadowOpacity: 0,
+      elevation: 0,
+    },
+    cardDisabled: {
+      opacity: 0.65,
+      backgroundColor: colors.warningBg,
+      borderColor: colors.amberBorder,
+      shadowOpacity: 0,
+      elevation: 0,
+    },
+    cardOffMenu: {
+      opacity: 0.58,
+      backgroundColor: colors.mutedSurface,
+      borderColor: colors.slateBorder,
+      shadowOpacity: 0,
+      elevation: 0,
+    },
+    contentRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'transparent',
+    },
+    thumbnailWrapper: {
+      width: 56,
+      height: 56,
+      borderRadius: 10,
+      overflow: 'hidden',
+      backgroundColor: colors.chipBg,
+      marginRight: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      position: 'relative',
+    },
+    thumbnail: {
+      width: 56,
+      height: 56,
+    },
+    thumbnailFallback: {
+      width: 56,
+      height: 56,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.chipBg,
+    },
+    soldOutOverlay: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: 'rgba(180, 83, 9, 0.78)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    offMenuOverlay: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: 'rgba(71, 85, 105, 0.80)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    soldOutOverlayText: {
+      color: colors.onPrimary,
+      fontSize: 8,
+      ...FONTS.heavy,
+      letterSpacing: 0.5,
+    },
+    rightCol: {
+      flex: 1,
+      justifyContent: 'center',
+      backgroundColor: 'transparent',
+    },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    titleWithVeg: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      flex: 1,
+      paddingRight: 4,
+    },
+    name: {
+      fontSize: 15,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+      lineHeight: 19,
+      flex: 1,
+    },
+    nameTablet: {
+      fontSize: 13.5,
+      lineHeight: 17,
+    },
+    textDisabled: {
+      color: colors.textSecondary,
+    },
+    soldOutBadge: {
+      backgroundColor: colors.warningBg,
+      borderWidth: 1,
+      borderColor: colors.amberBorder,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 5,
+    },
+    soldOutBadgeText: {
+      fontSize: 9,
+      color: colors.warningText,
+      ...FONTS.heavy,
+      letterSpacing: 0.4,
+    },
+    offMenuBadge: {
+      backgroundColor: colors.slateBg,
+      borderWidth: 1,
+      borderColor: colors.slateBorder,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 5,
+    },
+    offMenuBadgeText: {
+      fontSize: 9,
+      color: colors.slateText,
+      ...FONTS.heavy,
+      letterSpacing: 0.4,
+    },
+    bottomRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 6,
+    },
+    priceContainer: {
+      justifyContent: 'center',
+    },
+    priceText: {
+      fontSize: 15,
+      color: colors.textPrimary,
+      ...FONTS.heavy,
+    },
+    actionContainer: {
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 12,
+      paddingVertical: 4.5,
+      borderRadius: 16,
+      borderWidth: 1.4,
+      borderColor: colors.primary,
+      backgroundColor: colors.surface,
+    },
+    addButtonText: {
+      fontSize: 11.5,
+      color: colors.primaryAccentText,
+      ...FONTS.heavy,
+      letterSpacing: 0.5,
+    },
+    soldOutButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.amberBorder,
+      backgroundColor: colors.warningBg,
+    },
+    soldOutButtonText: {
+      fontSize: 9.5,
+      color: colors.warningText,
+      ...FONTS.heavy,
+      letterSpacing: 0.3,
+    },
+    offMenuButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.slateBorder,
+      backgroundColor: colors.slateBg,
+    },
+    offMenuButtonText: {
+      fontSize: 9.5,
+      color: colors.slateText,
+      ...FONTS.heavy,
+      letterSpacing: 0.3,
+    },
+    stepperPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.primary,
+      borderRadius: 16,
+      paddingHorizontal: 6,
+      paddingVertical: 3.5,
+      gap: 6,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.2,
+      shadowRadius: 3,
+      elevation: 3,
+    },
+    stepperButton: {
+      padding: 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepperQty: {
+      fontSize: 12.5,
+      color: colors.onPrimary,
+      ...FONTS.heavy,
+      minWidth: 14,
+      textAlign: 'center',
+    },
+  });

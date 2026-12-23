@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Modal,
   View,
@@ -27,7 +27,9 @@ import * as Haptics from 'expo-haptics';
 import { Order, PaymentMethod, UpiConfig, OrderDiscountInput } from '../types';
 import { TokenBadge } from './TokenBadge';
 import { getUpiConfig } from '../services/storage';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { FONTS, SPACING } from '../constants/theme';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 
 export interface SplitPaymentDetails {
   upiPaid: number;
@@ -55,6 +57,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   onPaymentCompleted,
   initialViewMode,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [activeMode, setActiveMode] = useState<'select' | 'upi_qr' | 'split' | null>(null);
   const [upiConfig, setUpiConfig] = useState<UpiConfig>({ upiId: '', merchantName: 'Kōji' });
   const [upiInput, setUpiInput] = useState<string>('');
@@ -382,7 +386,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         style={styles.closeBtn}
                         accessibilityLabel="Close payment selector"
                       >
-                        <X size={18} color={COLORS.forest} />
+                        <X size={18} color={colors.primaryAccentText} />
                       </TouchableOpacity>
                     </View>
 
@@ -469,7 +473,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                               style={styles.discountTextInput}
                               keyboardType="numeric"
                               placeholder="0"
-                              placeholderTextColor={COLORS.slate}
+                              placeholderTextColor={colors.textSecondary}
                               value={discountInput}
                               onChangeText={handleDiscountChange}
                               maxLength={discountMode === '%' ? 3 : 6}
@@ -492,7 +496,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                           onPress={handleSelectCash}
                           style={styles.zeroSettleBtn}
                         >
-                          <CheckCircle2 size={20} color={COLORS.white} strokeWidth={2.4} />
+                          <CheckCircle2 size={20} color={colors.onPrimary} strokeWidth={2.4} />
                           <Text style={styles.zeroSettleBtnText}>
                             ✓ Confirm & Settle Order (₹0 Due)
                           </Text>
@@ -506,7 +510,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                             style={[styles.payOptionBtn, styles.upiOptionBtn]}
                           >
                             <View style={styles.iconCircleUpi}>
-                              <Smartphone size={22} color={COLORS.forest} strokeWidth={2.4} />
+                              <Smartphone size={22} color={colors.primaryAccentText} strokeWidth={2.4} />
                             </View>
                             <View style={styles.payOptionContent}>
                               <Text style={styles.payOptionTitle}>📱 UPI</Text>
@@ -514,7 +518,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                                 Dynamic QR code with ₹{amountToCollect.toLocaleString('en-IN')} auto-filled
                               </Text>
                             </View>
-                            <QrIcon size={18} color={COLORS.forest} strokeWidth={2.2} />
+                            <QrIcon size={18} color={colors.primaryAccentText} strokeWidth={2.2} />
                           </TouchableOpacity>
 
                           {/* 2. Paid via Cash */}
@@ -524,7 +528,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                             style={[styles.payOptionBtn, styles.cashOptionBtn]}
                           >
                             <View style={styles.iconCircleCash}>
-                              <Banknote size={22} color={COLORS.amber} strokeWidth={2.4} />
+                              <Banknote size={22} color={colors.warningText} strokeWidth={2.4} />
                             </View>
                             <View style={styles.payOptionContent}>
                               <Text style={styles.payOptionTitle}>💵 Cash</Text>
@@ -532,7 +536,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                                 Received ₹{amountToCollect.toLocaleString('en-IN')} physical cash notes at counter
                               </Text>
                             </View>
-                            <CheckCircle2 size={18} color={COLORS.amber} strokeWidth={2.4} />
+                            <CheckCircle2 size={18} color={colors.warningText} strokeWidth={2.4} />
                           </TouchableOpacity>
 
                           {/* 3. Split Payment (UPI + Cash) */}
@@ -542,7 +546,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                             style={[styles.payOptionBtn, styles.splitOptionBtn]}
                           >
                             <View style={styles.iconCircleSplit}>
-                              <Scale size={22} color={COLORS.forest} strokeWidth={2.4} />
+                              <Scale size={22} color={colors.primaryAccentText} strokeWidth={2.4} />
                             </View>
                             <View style={styles.payOptionContent}>
                               <Text style={styles.payOptionTitle}>⚖️ Split (UPI + Cash)</Text>
@@ -550,7 +554,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                                 Customize partial amounts (e.g. ₹500 UPI + ₹500 Cash)
                               </Text>
                             </View>
-                            <CheckCircle2 size={18} color={COLORS.forest} strokeWidth={2.4} />
+                            <CheckCircle2 size={18} color={colors.primaryAccentText} strokeWidth={2.4} />
                           </TouchableOpacity>
                         </View>
                       )}
@@ -573,7 +577,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                           style={styles.backBtn}
                           accessibilityLabel="Back to payment choices"
                         >
-                          <ArrowLeft size={18} color={COLORS.forest} />
+                          <ArrowLeft size={18} color={colors.primaryAccentText} />
                         </TouchableOpacity>
                         <TokenBadge token={order.token} variant="apricot" size="sm" />
                         <View>
@@ -588,7 +592,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         style={styles.closeBtn}
                         accessibilityLabel="Close payment selector"
                       >
-                        <X size={18} color={COLORS.forest} />
+                        <X size={18} color={colors.primaryAccentText} />
                       </TouchableOpacity>
                     </View>
 
@@ -605,7 +609,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       {/* Scannable QR Code or Warning if UPI ID not configured or Settled with Zero Due */}
                       {amountToCollect === 0 ? (
                         <View style={styles.zeroQrBox}>
-                          <CheckCircle2 size={42} color={COLORS.forest} strokeWidth={2.4} />
+                          <CheckCircle2 size={42} color={colors.primaryAccentText} strokeWidth={2.4} />
                           <Text style={styles.zeroQrTitle}>Fully Discounted / Settled</Text>
                           <Text style={styles.zeroQrSubtitle}>
                             Net balance due is ₹0. No QR scan is required.
@@ -617,8 +621,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                             <QRCode
                               value={upiUri}
                               size={180}
-                              color={COLORS.forest}
-                              backgroundColor={COLORS.white}
+                              color="#11381E"
+                              backgroundColor="#FFFFFF"
                             />
                           </View>
                           <Text style={styles.qrInstructionText}>
@@ -630,7 +634,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         </View>
                       ) : (
                         <View style={styles.noUpiWarningBox}>
-                          <AlertTriangle size={28} color={COLORS.amber} />
+                          <AlertTriangle size={28} color={colors.warningText} />
                           <Text style={styles.noUpiWarningTitle}>No UPI ID Configured</Text>
                           <Text style={styles.noUpiWarningText}>
                             Please configure your Merchant UPI ID (VPA) in the Admin tab under &ldquo;UPI &amp; QR Payment Setup&rdquo; to generate dynamic QR codes.
@@ -644,7 +648,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         onPress={handleConfirmUpi}
                         style={styles.confirmUpiBtn}
                       >
-                        <CheckCircle2 size={18} color={COLORS.white} strokeWidth={2.2} />
+                        <CheckCircle2 size={18} color={colors.onPrimary} strokeWidth={2.2} />
                         <Text style={styles.confirmUpiBtnText}>
                           {amountToCollect === 0
                             ? '✓ Settle Order (₹0 Due)'
@@ -672,7 +676,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                           style={styles.backBtn}
                           accessibilityLabel="Back to payment choices"
                         >
-                          <ArrowLeft size={18} color={COLORS.forest} />
+                          <ArrowLeft size={18} color={colors.primaryAccentText} />
                         </TouchableOpacity>
                         <TokenBadge token={order.token} variant="apricot" size="sm" />
                         <View>
@@ -687,7 +691,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         style={styles.closeBtn}
                         accessibilityLabel="Close split payment"
                       >
-                        <X size={18} color={COLORS.forest} />
+                        <X size={18} color={colors.primaryAccentText} />
                       </TouchableOpacity>
                     </View>
 
@@ -707,7 +711,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                             <View style={styles.splitSummaryDivider} />
                             <View style={styles.splitSummaryItem}>
                               <Text style={styles.splitSummaryLabel}>PAID SO FAR</Text>
-                              <Text style={[styles.splitSummaryValue, { color: COLORS.forest }]}>
+                              <Text style={[styles.splitSummaryValue, { color: colors.primaryAccentText }]}>
                                 ₹{alreadyPaid.toLocaleString('en-IN')}
                               </Text>
                             </View>
@@ -716,7 +720,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         <View style={styles.splitSummaryDivider} />
                         <View style={styles.splitSummaryItem}>
                           <Text style={styles.splitSummaryLabel}>REMAINING DUE</Text>
-                          <Text style={[styles.splitSummaryValue, { color: COLORS.amber }]}>
+                          <Text style={[styles.splitSummaryValue, { color: colors.warningText }]}>
                             ₹{amountToCollect.toLocaleString('en-IN')}
                           </Text>
                         </View>
@@ -746,7 +750,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                           <View style={styles.splitInputHeader}>
                             <Smartphone
                               size={14}
-                              color={isUpiInputInvalid ? COLORS.danger : COLORS.forest}
+                              color={isUpiInputInvalid ? colors.danger : colors.primaryAccentText}
                               strokeWidth={2.4}
                             />
                             <Text
@@ -777,7 +781,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                               keyboardType="numeric"
                               value={upiInput}
                               placeholder="0"
-                              placeholderTextColor={COLORS.slate}
+                              placeholderTextColor={colors.textSecondary}
                               onChangeText={handleUpiInputChange}
                             />
                           </View>
@@ -787,7 +791,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                           <View style={styles.splitInputHeader}>
                             <Banknote
                               size={14}
-                              color={isCashInputInvalid ? COLORS.danger : COLORS.amber}
+                              color={isCashInputInvalid ? colors.danger : colors.warningText}
                               strokeWidth={2.4}
                             />
                             <Text
@@ -818,7 +822,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                               keyboardType="numeric"
                               value={cashInput}
                               placeholder="0"
-                              placeholderTextColor={COLORS.slate}
+                              placeholderTextColor={colors.textSecondary}
                               onChangeText={handleCashInputChange}
                             />
                           </View>
@@ -829,7 +833,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       {upiNum > 0 && !isUpiExceeded && !isTotalExceeded && (
                         <View style={styles.splitQrSection}>
                           <View style={styles.splitQrHeader}>
-                            <QrIcon size={14} color={COLORS.forest} strokeWidth={2.4} />
+                            <QrIcon size={14} color={colors.primaryAccentText} strokeWidth={2.4} />
                             <Text style={styles.splitQrHeaderText}>
                               Scan to pay ₹{upiNum.toLocaleString('en-IN')} via UPI
                             </Text>
@@ -841,8 +845,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                                 <QRCode
                                   value={splitUpiUri}
                                   size={130}
-                                  color={COLORS.forest}
-                                  backgroundColor={COLORS.white}
+                                  color="#11381E"
+                                  backgroundColor="#FFFFFF"
                                 />
                               </View>
                               <Text style={styles.splitQrInstructionText}>
@@ -854,7 +858,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                             </View>
                           ) : (
                             <View style={styles.splitQrWarningBox}>
-                              <AlertTriangle size={15} color={COLORS.amber} />
+                              <AlertTriangle size={15} color={colors.warningText} />
                               <Text style={styles.splitQrWarningText}>
                                 Configure Merchant UPI ID in Admin Hub to enable QR code
                               </Text>
@@ -867,7 +871,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       <View style={styles.splitStatusBanner}>
                         {isInvalid ? (
                           <View style={styles.splitStatusBadgeError}>
-                            <AlertCircle size={14} color={COLORS.danger} strokeWidth={2.4} />
+                            <AlertCircle size={14} color={colors.danger} strokeWidth={2.4} />
                             <Text style={styles.splitStatusTextError}>
                               Total split amount cannot exceed remaining due (₹{amountToCollect.toLocaleString('en-IN')})
                             </Text>
@@ -878,14 +882,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                           </Text>
                         ) : splitTotalPaid === amountToCollect ? (
                           <View style={styles.splitStatusBadgeSuccess}>
-                            <CheckCircle2 size={14} color={COLORS.forest} strokeWidth={2.4} />
+                            <CheckCircle2 size={14} color={colors.primaryAccentText} strokeWidth={2.4} />
                             <Text style={styles.splitStatusTextSuccess}>
                               ✓ Settle in Full (₹{upiNum.toLocaleString('en-IN')} UPI + ₹{cashNum.toLocaleString('en-IN')} Cash)
                             </Text>
                           </View>
                         ) : (
                           <View style={styles.splitStatusBadgePartial}>
-                            <AlertTriangle size={14} color={COLORS.amber} strokeWidth={2.4} />
+                            <AlertTriangle size={14} color={colors.warningText} strokeWidth={2.4} />
                             <Text style={styles.splitStatusTextPartial}>
                               Partial Payment: ₹{splitTotalPaid.toLocaleString('en-IN')} paid • ₹{splitRemainingDue.toLocaleString('en-IN')} will remain Due
                             </Text>
@@ -903,7 +907,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                           (isInvalid || splitTotalPaid <= 0) && styles.confirmSplitBtnDisabled,
                         ]}
                       >
-                        <CheckCircle2 size={18} color={COLORS.white} strokeWidth={2.4} />
+                        <CheckCircle2 size={18} color={colors.onPrimary} strokeWidth={2.4} />
                         <Text style={styles.confirmSplitBtnText}>
                           {isInvalid
                             ? 'Amount Exceeds Due'
@@ -926,13 +930,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   keyboardAvoider: {
     flex: 1,
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(13, 56, 30, 0.65)',
+    backgroundColor: colors.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACING.lg,
@@ -941,12 +945,12 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 410,
     maxHeight: '92%',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: COLORS.forest,
+    borderColor: colors.primary,
     padding: SPACING.lg,
-    shadowColor: COLORS.forest,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.2,
     shadowRadius: 14,
@@ -958,7 +962,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: SPACING.sm,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: colors.border,
     marginBottom: SPACING.sm,
   },
   headerLeft: {
@@ -969,19 +973,19 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 16,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   headerSubtitle: {
     fontSize: 11.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   closeBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.chipBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -989,15 +993,15 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.chipBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   amountBox: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 14,
     borderWidth: 1.2,
-    borderColor: COLORS.amber,
+    borderColor: colors.amberBorder,
     paddingVertical: 12,
     paddingHorizontal: 16,
     alignItems: 'center',
@@ -1005,27 +1009,27 @@ const styles = StyleSheet.create({
   },
   amountLabel: {
     fontSize: 10,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
     letterSpacing: 0.8,
   },
   amountValue: {
     fontSize: 28,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
     marginVertical: 2,
   },
   breakdownText: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
     marginTop: 2,
   },
   discountContainer: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 14,
     borderWidth: 1.2,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     padding: SPACING.md,
     marginBottom: SPACING.sm,
   },
@@ -1037,13 +1041,13 @@ const styles = StyleSheet.create({
   },
   discountSectionLabel: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     letterSpacing: 0.8,
     ...FONTS.heavy,
   },
   discountClearText: {
     fontSize: 11,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.bold,
   },
   discountInputRow: {
@@ -1053,10 +1057,10 @@ const styles = StyleSheet.create({
   },
   discountToggleGroup: {
     flexDirection: 'row',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     padding: 3,
     height: 42,
   },
@@ -1067,38 +1071,38 @@ const styles = StyleSheet.create({
     borderRadius: 7,
   },
   discountToggleBtnActive: {
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
   },
   discountToggleText: {
     fontSize: 13,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.bold,
   },
   discountToggleTextActive: {
-    color: COLORS.white,
+    color: colors.onPrimary,
     ...FONTS.heavy,
   },
   discountInputWrapper: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.inputBg,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     height: 42,
   },
   discountInputPrefix: {
     fontSize: 14,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
     marginRight: 6,
   },
   discountTextInput: {
     flex: 1,
     fontSize: 15,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
     paddingVertical: 0,
   },
@@ -1106,19 +1110,19 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
+    borderTopColor: colors.border,
   },
   discountSummaryText: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   zeroQrBox: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F0FDF4',
+    backgroundColor: colors.successBg,
     borderWidth: 1.5,
-    borderColor: '#86EFAC',
+    borderColor: colors.success,
     borderRadius: 16,
     padding: SPACING.xl,
     marginVertical: SPACING.md,
@@ -1126,13 +1130,13 @@ const styles = StyleSheet.create({
   },
   zeroQrTitle: {
     fontSize: 16,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
     marginTop: 4,
   },
   zeroQrSubtitle: {
     fontSize: 12,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 18,
     ...FONTS.regular,
@@ -1142,11 +1146,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
     borderRadius: 14,
     paddingVertical: 14,
     marginVertical: 8,
-    shadowColor: COLORS.forest,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
     shadowRadius: 4,
@@ -1154,7 +1158,7 @@ const styles = StyleSheet.create({
   },
   zeroSettleBtnText: {
     fontSize: 14,
-    color: COLORS.white,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   optionsContainer: {
@@ -1170,22 +1174,22 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   upiOptionBtn: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   cashOptionBtn: {
-    backgroundColor: COLORS.white,
-    borderColor: COLORS.amber,
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.amberBorder,
   },
   splitOptionBtn: {
-    backgroundColor: COLORS.sage,
-    borderColor: COLORS.forest,
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
   },
   iconCircleUpi: {
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: COLORS.successTint,
+    backgroundColor: colors.successBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1193,7 +1197,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: COLORS.amberTint,
+    backgroundColor: colors.warningBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1201,23 +1205,23 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   payOptionContent: {
     flex: 1,
   },
   payOptionTitle: {
     fontSize: 14.5,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   payOptionSubtitle: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.regular,
     marginTop: 2,
   },
@@ -1227,9 +1231,9 @@ const styles = StyleSheet.create({
   },
   qrAmountBox: {
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 12,
     paddingVertical: 8,
     paddingHorizontal: 16,
@@ -1238,19 +1242,19 @@ const styles = StyleSheet.create({
   },
   qrAmountLabel: {
     fontSize: 9.5,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
     letterSpacing: 0.8,
   },
   qrAmountValue: {
     fontSize: 26,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
     marginVertical: 1,
   },
   qrAmountSub: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   qrContainerWrapper: {
@@ -1259,10 +1263,10 @@ const styles = StyleSheet.create({
   },
   qrContainer: {
     padding: 14,
-    backgroundColor: COLORS.white,
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: COLORS.forest,
+    borderColor: colors.primary,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
@@ -1272,24 +1276,24 @@ const styles = StyleSheet.create({
   },
   qrInstructionText: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
     textAlign: 'center',
     marginTop: 2,
   },
   qrInstructionSub: {
     fontSize: 10.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.regular,
     textAlign: 'center',
     marginTop: 2,
     paddingHorizontal: 12,
   },
   noUpiWarningBox: {
-    backgroundColor: COLORS.amberTint,
+    backgroundColor: colors.warningBg,
     borderRadius: 12,
     borderWidth: 1.2,
-    borderColor: COLORS.amber,
+    borderColor: colors.amberBorder,
     padding: 14,
     alignItems: 'center',
     marginVertical: 12,
@@ -1297,18 +1301,18 @@ const styles = StyleSheet.create({
   },
   noUpiWarningTitle: {
     fontSize: 14,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
   },
   noUpiWarningText: {
     fontSize: 11.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.regular,
     textAlign: 'center',
     lineHeight: 16,
   },
   confirmUpiBtn: {
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1318,7 +1322,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     width: '100%',
     marginTop: 14,
-    shadowColor: COLORS.forest,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.25,
     shadowRadius: 5,
@@ -1326,7 +1330,7 @@ const styles = StyleSheet.create({
   },
   confirmUpiBtnText: {
     fontSize: 14,
-    color: COLORS.white,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   // Split Mode Styles
@@ -1334,12 +1338,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 12,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     marginVertical: 6,
   },
   splitSummaryItem: {
@@ -1348,20 +1352,20 @@ const styles = StyleSheet.create({
   },
   splitSummaryLabel: {
     fontSize: 9.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.bold,
     letterSpacing: 0.6,
   },
   splitSummaryValue: {
     fontSize: 18,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
     marginTop: 2,
   },
   splitSummaryDivider: {
     width: 1,
     height: 28,
-    backgroundColor: COLORS.border,
+    backgroundColor: colors.border,
   },
   presetChipsRow: {
     flexDirection: 'row',
@@ -1372,23 +1376,23 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   presetChipText: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   presetChipClear: {
-    backgroundColor: COLORS.dangerTint,
-    borderColor: 'rgba(217, 83, 79, 0.3)',
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
   },
   presetChipClearText: {
-    color: COLORS.danger,
+    color: colors.danger,
   },
   splitInputsContainer: {
     flexDirection: 'row',
@@ -1406,41 +1410,41 @@ const styles = StyleSheet.create({
   },
   splitInputLabel: {
     fontSize: 10,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.bold,
     letterSpacing: 0.5,
   },
   splitInputLabelError: {
-    color: COLORS.danger,
+    color: colors.danger,
   },
   splitInputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
     borderRadius: 10,
     borderWidth: 1.2,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingHorizontal: 10,
     height: 44,
   },
   splitInputWrapperError: {
-    borderColor: COLORS.danger,
+    borderColor: colors.danger,
     borderWidth: 1.5,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.dangerBg,
   },
   currencyPrefix: {
     fontSize: 15,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
     marginRight: 4,
   },
   currencyPrefixError: {
-    color: COLORS.danger,
+    color: colors.danger,
   },
   splitTextInput: {
     flex: 1,
     fontSize: 16,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.heavy,
     paddingVertical: 0,
   },
@@ -1452,19 +1456,19 @@ const styles = StyleSheet.create({
   },
   splitStatusTextNeutral: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   splitStatusBadgeSuccess: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.successTint,
+    backgroundColor: colors.successBg,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: COLORS.success,
+    borderColor: colors.success,
   },
   splitStatusBadgeError: {
     flexDirection: 'row',
@@ -1474,39 +1478,39 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: 8,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: '#FCA5A5',
+    borderColor: colors.danger,
     width: '100%',
   },
   splitStatusTextError: {
     fontSize: 11.5,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.semibold,
   },
   splitStatusTextSuccess: {
     fontSize: 11.5,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   splitStatusBadgePartial: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.amberTint,
+    backgroundColor: colors.warningBg,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: COLORS.amber,
+    borderColor: colors.amberBorder,
   },
   splitStatusTextPartial: {
     fontSize: 11,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
   },
   confirmSplitBtn: {
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1514,7 +1518,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     marginTop: 6,
-    shadowColor: COLORS.forest,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
@@ -1525,7 +1529,7 @@ const styles = StyleSheet.create({
   },
   confirmSplitBtnText: {
     fontSize: 13.5,
-    color: COLORS.white,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   splitMainWrapper: {
@@ -1535,14 +1539,14 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   splitQrSection: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 14,
     borderWidth: 1.2,
-    borderColor: COLORS.forest,
+    borderColor: colors.primary,
     padding: SPACING.sm + 2,
     marginVertical: 6,
     alignItems: 'center',
-    shadowColor: COLORS.forest,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -1556,7 +1560,7 @@ const styles = StyleSheet.create({
   },
   splitQrHeaderText: {
     fontSize: 12.5,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   splitQrBox: {
@@ -1565,10 +1569,10 @@ const styles = StyleSheet.create({
   },
   splitQrCodeWrapper: {
     padding: 10,
-    backgroundColor: COLORS.white,
+    backgroundColor: '#FFFFFF',
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
@@ -1578,12 +1582,12 @@ const styles = StyleSheet.create({
   },
   splitQrInstructionText: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   splitQrSubText: {
     fontSize: 9.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
     marginTop: 1,
     textAlign: 'center',
@@ -1594,14 +1598,14 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 8,
     paddingHorizontal: 10,
-    backgroundColor: COLORS.amberTint,
+    backgroundColor: colors.warningBg,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: COLORS.amber,
+    borderColor: colors.amberBorder,
   },
   splitQrWarningText: {
     fontSize: 11,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.medium,
   },
 });

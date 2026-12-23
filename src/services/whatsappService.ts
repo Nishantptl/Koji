@@ -1,12 +1,14 @@
-import { Linking, Platform } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Order, CartItem } from '../types';
+import { isOrderSettledPaid } from './orderMerge';
 import { syncSettingsToSupabase } from './supabaseSyncService';
 
 export type NotificationChannel = 'whatsapp_business' | 'whatsapp' | 'sms';
 
 export const NOTIFY_CHANNEL_STORAGE_KEY = '@koji_notify_channel';
+export const KOJI_GOOGLE_REVIEW_URL = 'https://maps.app.goo.gl/MZbZ2KpbB22ihAya7';
 
 /**
  * Retrieves the preferred notification channel (defaults to 'whatsapp_business').
@@ -247,4 +249,151 @@ export async function sendAddonReadyNotification(
   const message = `Hi ${customerName}! 🥢 Your added items for (Token #${cleanToken}) are ready for pickup at Kōji:\n\n${itemList}\n\nPlease collect them from the counter!`;
 
   return openCustomerNotification(order.customerPhone, message);
+}
+
+const BILL_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+function formatBillDateTime(isoTimestamp?: string): string {
+  try {
+    const d = isoTimestamp ? new Date(isoTimestamp) : new Date();
+    if (isNaN(d.getTime())) return '';
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mmm = BILL_MONTHS[d.getMonth()];
+    let hours = d.getHours();
+    const mins = String(d.getMinutes()).padStart(2, '0');
+    const ampm = hours >= 12 ? 'PM' : 'AM';
+    hours = hours % 12 || 12;
+    return `${dd} ${mmm}, ${hours}:${mins} ${ampm}`;
+  } catch {
+    return '';
+  }
+}
+
+function formatInrAmount(amount: number): string {
+  return Math.round(amount).toLocaleString('en-IN');
+}
+
+/**
+ * Opens WhatsApp with an itemized Order Bill using the full combined `order.items` list.
+ */
+export async function sendWhatsAppBill(order: Order): Promise<boolean> {
+  const rawDigits = (order.customerPhone || '').replace(/\D/g, '');
+  const last10 = rawDigits.length >= 10 ? rawDigits.slice(-10) : '';
+  if (!last10 || last10.length !== 10) {
+    Alert.alert(
+      'Missing Phone Number',
+      'No valid phone number is saved for this order.'
+    );
+    return false;
+  }
+
+  const phoneWithCountryCode = `91${last10}`;
+  const orderNo = String((order as any).tokenNumber || order.token || '01')
+    .trim()
+    .replace(/^#+/, '');
+  const formattedDateTime = formatBillDateTime(order.createdAt || order.timestamp);
+  const customerName = order.customerName?.trim() || 'there';
+
+  const activeItems = (order.items || []).filter(
+    (item) => item.status !== 'cancelled' && item.quantity > 0
+  );
+
+  const itemLines = activeItems.map((item) => {
+    const rate = Number(item.price) || 0;
+    const lineTotal = item.quantity * rate;
+    return `• ${item.quantity} × ${item.name} — ${formatInrAmount(lineTotal)}/-`;
+  });
+
+  const activeItemsTotal = activeItems.reduce(
+    (sum, item) => sum + item.quantity * (Number(item.price) || 0),
+    0
+  );
+  const explicitRefund =
+    (Number(order.refundedUpi) || 0) + (Number(order.refundedCash) || 0);
+  const cancelledItemsTotal = (order.items || [])
+    .filter((item) => item.status === 'cancelled' && item.quantity > 0)
+    .reduce((sum, item) => sum + item.quantity * (Number(item.price) || 0), 0);
+  const recordedSubtotal =
+    typeof order.subtotal === 'number' && order.subtotal > 0
+      ? order.subtotal
+      : activeItemsTotal;
+  const refundAmount = Math.max(
+    recordedSubtotal > activeItemsTotal ? recordedSubtotal - activeItemsTotal : 0,
+    explicitRefund,
+    cancelledItemsTotal
+  );
+  const subtotal =
+    refundAmount > 0 && recordedSubtotal <= activeItemsTotal
+      ? activeItemsTotal + refundAmount
+      : recordedSubtotal;
+
+  const discount =
+    typeof order.discount === 'number' && order.discount > 0 ? order.discount : 0;
+  const total =
+    typeof order.grandTotal === 'number'
+      ? order.grandTotal
+      : typeof order.totalAmount === 'number'
+        ? order.totalAmount
+        : Math.max(0, subtotal - refundAmount - discount);
+
+  const isPaid = isOrderSettledPaid(order);
+  const totalLabel = isPaid ? 'Total Paid' : 'Total Payable';
+
+  const totalsLines = [`Subtotal: ${formatInrAmount(subtotal)}/-`];
+  if (refundAmount > 0) {
+    totalsLines.push(`Refund / Cancelled: -${formatInrAmount(refundAmount)}/-`);
+  }
+  if (discount > 0) {
+    totalsLines.push(`Discount: -${formatInrAmount(discount)}/-`);
+  }
+  totalsLines.push(`*${totalLabel}: ${formatInrAmount(total)}/-*`);
+
+  const orderHeaderLine = formattedDateTime
+    ? `*Order #${orderNo}* (${formattedDateTime})`
+    : `*Order #${orderNo}*`;
+
+  const footerLines = ['Hope you enjoy your meal!'];
+  const reviewUrl = KOJI_GOOGLE_REVIEW_URL.trim();
+  if (reviewUrl) {
+    footerLines.push('Loved it? Leave us a quick Google review:', reviewUrl);
+  }
+
+  const message = [
+    `Hi ${customerName}, thanks for ordering from *Kōji*! 🍣`,
+    '',
+    orderHeaderLine,
+    itemLines.join('\n'),
+    '',
+    totalsLines.join('\n'),
+    '',
+    footerLines.join('\n'),
+  ].join('\n');
+
+  const url = `https://wa.me/${phoneWithCountryCode}?text=${encodeURIComponent(
+    message
+  )}`;
+
+  try {
+    await Linking.openURL(url);
+    return true;
+  } catch (err: any) {
+    Alert.alert(
+      'WhatsApp Unavailable',
+      err?.message || 'Could not open WhatsApp on this device.'
+    );
+    return false;
+  }
 }

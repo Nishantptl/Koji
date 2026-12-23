@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
+import { ThemeColors } from '../theme/colors';
+import { FONTS, SPACING } from '../constants/theme';
 
 interface BrandHeaderProps {
   subtitle?: string;
@@ -11,6 +13,9 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
   subtitle = 'Asian Crafted Fusion',
   rightElement,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   return (
     <View style={styles.header}>
       <View style={styles.leftGroup}>
@@ -30,49 +35,50 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.sm,
-    paddingBottom: 6,
-  },
-  leftGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  circularBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: COLORS.organic,
-    backgroundColor: COLORS.white,
-  },
-  titleGroup: {
-    justifyContent: 'center',
-  },
-  brandTitle: {
-    fontSize: 22,
-    color: COLORS.organic,
-    ...FONTS.heavy,
-    letterSpacing: 0.8,
-    lineHeight: 24,
-  },
-  brandSubtitle: {
-    fontSize: 11,
-    color: COLORS.textMuted,
-    ...FONTS.medium,
-    letterSpacing: 0.4,
-    marginTop: 1,
-  },
-  rightGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: SPACING.lg,
+      paddingTop: SPACING.sm,
+      paddingBottom: 6,
+    },
+    leftGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      flex: 1,
+    },
+    circularBadge: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      borderWidth: 1.5,
+      borderColor: colors.primary,
+      backgroundColor: colors.surface,
+    },
+    titleGroup: {
+      justifyContent: 'center',
+    },
+    brandTitle: {
+      fontSize: 22,
+      color: colors.primaryAccentText,
+      ...FONTS.heavy,
+      letterSpacing: 0.8,
+      lineHeight: 24,
+    },
+    brandSubtitle: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      ...FONTS.medium,
+      letterSpacing: 0.4,
+      marginTop: 1,
+    },
+    rightGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: SPACING.sm,
+    },
+  });

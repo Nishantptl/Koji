@@ -42,6 +42,8 @@ import {
   MessageSquare,
   Users,
   Cloud,
+  Sun,
+  Moon,
 } from 'lucide-react-native';
 import QRCode from 'react-native-qrcode-svg';
 import * as Haptics from 'expo-haptics';
@@ -113,7 +115,9 @@ import {
 } from '../services/supabaseSyncService';
 import { CloudSyncScreen } from './CloudSyncScreen';
 import { DishTallyView, getLocalDateKey } from './DishTallyView';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { FONTS, SPACING } from '../constants/theme';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 
 const STANDARD_CATEGORIES = [
   'Sushi',
@@ -150,6 +154,8 @@ interface HistoryOrderCardProps {
 
 const HistoryOrderCard = React.memo<HistoryOrderCardProps>(
   ({ order, onPrintCustomerBill, onPrintStationKots, onTogglePaymentStatus, style }) => {
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
     const isCompleted = order.status === 'completed';
     const isPreparing = order.status === 'preparing';
     const isCancelled = order.status === 'Cancelled' || (order.status as string) === 'cancelled';
@@ -293,7 +299,7 @@ const HistoryOrderCard = React.memo<HistoryOrderCardProps>(
             onPress={() => onPrintCustomerBill(order)}
             style={styles.historyBtnBill}
           >
-            <Receipt size={14} color={COLORS.forest} strokeWidth={2.2} />
+            <Receipt size={14} color={colors.primaryAccentText} strokeWidth={2.2} />
             <Text style={styles.historyBtnBillText}>Print Customer Bill</Text>
           </TouchableOpacity>
 
@@ -302,7 +308,7 @@ const HistoryOrderCard = React.memo<HistoryOrderCardProps>(
             onPress={() => onPrintStationKots(order)}
             style={styles.historyBtnKot}
           >
-            <Printer size={14} color={COLORS.cream} strokeWidth={2.2} />
+            <Printer size={14} color={colors.onPrimary} strokeWidth={2.2} />
             <Text style={styles.historyBtnKotText}>Print Station KOTs</Text>
           </TouchableOpacity>
         </View>
@@ -334,6 +340,8 @@ interface CustomerDirectoryCardProps {
 
 const CustomerDirectoryCard = React.memo<CustomerDirectoryCardProps>(
   ({ customer, isSent, onSendHoliday, style }) => {
+    const { colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
     const initial =
       customer.name && customer.name !== 'Guest'
         ? customer.name.charAt(0).toUpperCase()
@@ -379,14 +387,14 @@ const CustomerDirectoryCard = React.memo<CustomerDirectoryCardProps>(
           >
             {isSent ? (
               <>
-                <Check size={12} color={COLORS.forest} strokeWidth={2.4} />
+                <Check size={12} color={colors.primaryAccentText} strokeWidth={2.4} />
                 <Text style={styles.customerSendBtnTextSent} numberOfLines={1}>
                   Sent
                 </Text>
               </>
             ) : (
               <>
-                <MessageSquare size={12} color={COLORS.forest} strokeWidth={2.2} />
+                <MessageSquare size={12} color={colors.primaryAccentText} strokeWidth={2.2} />
                 <Text style={styles.customerSendBtnText} numberOfLines={1}>
                   Send
                 </Text>
@@ -412,6 +420,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   onMenuChanged,
   onOrdersRestored,
 }) => {
+  const { colors, isDark, toggleTheme } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { isTablet } = useResponsiveLayout();
   const [currentView, setCurrentView] = useState<AdminView>('hub');
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
@@ -1553,7 +1563,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         onTogglePaymentStatus={handleToggleHistoryPayment}
       />
     ),
-    [handlePrintCustomerBill, handlePrintStationKots, handleToggleHistoryPayment, isTablet]
+    [handlePrintCustomerBill, handlePrintStationKots, handleToggleHistoryPayment, isTablet, styles.tabletHistoryCard]
   );
 
   const customerKeyExtractor = useCallback(
@@ -1570,7 +1580,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         style={isTablet ? styles.tabletCustomerFlatListCard : styles.phoneCustomerFlatListCard}
       />
     ),
-    [sentHolidayPhoneSet, handleSendHolidayMessage, isTablet]
+    [sentHolidayPhoneSet, handleSendHolidayMessage, isTablet, styles.tabletCustomerFlatListCard, styles.phoneCustomerFlatListCard]
   );
 
   const customerHeaderElement = useMemo(
@@ -1580,7 +1590,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         <View style={styles.customerHeroCard}>
           <View style={styles.customerHeroHeader}>
             <View style={styles.cardIconBadge}>
-              <Users size={20} color={COLORS.forest} strokeWidth={2.2} />
+              <Users size={20} color={colors.primaryAccentText} strokeWidth={2.2} />
             </View>
             <View style={styles.customerHeroTitleStack}>
               <Text style={styles.customerHeroTitle}>Deduplicated Directory</Text>
@@ -1603,9 +1613,9 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
               ]}
             >
               {isSavingPhoneContacts ? (
-                <ActivityIndicator size="small" color={COLORS.white} />
+                <ActivityIndicator size="small" color={colors.onPrimary} />
               ) : (
-                <Smartphone size={16} color={COLORS.white} strokeWidth={2.2} />
+                <Smartphone size={16} color={colors.onPrimary} strokeWidth={2.2} />
               )}
               <Text style={styles.customerHeroPrimaryBtnText} numberOfLines={1}>
                 {isSavingPhoneContacts
@@ -1625,9 +1635,9 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
               ]}
             >
               {directorySyncBanner.type === 'error' ? (
-                <AlertCircle size={15} color={COLORS.danger} strokeWidth={2.2} />
+                <AlertCircle size={15} color={colors.danger} strokeWidth={2.2} />
               ) : (
-                <CheckCircle2 size={15} color={COLORS.forestGreen} strokeWidth={2.2} />
+                <CheckCircle2 size={15} color={colors.primaryAccentText} strokeWidth={2.2} />
               )}
               <Text
                 style={[
@@ -1645,11 +1655,11 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
 
         {/* Search Bar */}
         <View style={styles.customerSearchBar}>
-          <Search size={16} color={COLORS.slate} strokeWidth={2.2} />
+          <Search size={16} color={colors.textSecondary} strokeWidth={2.2} />
           <TextInput
             style={styles.customerSearchInput}
             placeholder="Search by customer name or 10-digit phone..."
-            placeholderTextColor={COLORS.slate}
+            placeholderTextColor={colors.textSecondary}
             value={customerSearch}
             onChangeText={setCustomerSearch}
             clearButtonMode="while-editing"
@@ -1660,7 +1670,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
               onPress={() => setCustomerSearch('')}
               style={styles.customerSearchClearBtn}
             >
-              <X size={14} color={COLORS.slate} />
+              <X size={14} color={colors.textSecondary} />
             </TouchableOpacity>
           )}
         </View>
@@ -1684,6 +1694,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
       customerSearch,
       filteredCustomers.length,
       handleSaveToPhoneContacts,
+      colors,
+      styles,
     ]
   );
 
@@ -1691,7 +1703,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     if (isLoadingCustomers) {
       return (
         <View style={styles.customerLoadingCard}>
-          <ActivityIndicator size="small" color="#11381E" />
+          <ActivityIndicator size="small" color={colors.primaryAccentText} />
           <Text style={styles.customerLoadingText}>
             Loading customer directory...
           </Text>
@@ -1701,7 +1713,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
 
     return (
       <View style={styles.customerEmptyCard}>
-        <Users size={32} color={COLORS.slate} strokeWidth={1.8} />
+        <Users size={32} color={colors.textSecondary} strokeWidth={1.8} />
         <Text style={styles.customerEmptyTitle}>No Customers Found</Text>
         <Text style={styles.customerEmptySubtitle}>
           {customerSearch
@@ -1710,7 +1722,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         </Text>
       </View>
     );
-  }, [isLoadingCustomers, customerSearch]);
+  }, [isLoadingCustomers, customerSearch, colors, styles]);
 
   const historyKeyExtractor = useCallback((item: Order) => item.id, []);
 
@@ -1718,11 +1730,11 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     <View style={styles.historyHeaderComponent}>
       {/* Search Bar */}
       <View style={styles.historySearchBar}>
-        <Search size={16} color={COLORS.natural} />
+        <Search size={16} color={colors.textSecondary} />
         <TextInput
           style={styles.historySearchInput}
           placeholder="Search by token, customer, phone, dish..."
-          placeholderTextColor={COLORS.natural}
+          placeholderTextColor={colors.textSecondary}
           value={historySearch}
           onChangeText={setHistorySearch}
         />
@@ -1731,7 +1743,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             onPress={() => setHistorySearch('')}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <X size={15} color={COLORS.natural} />
+            <X size={15} color={colors.textSecondary} />
           </TouchableOpacity>
         )}
       </View>
@@ -1810,7 +1822,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
           <CalendarIcon
             size={12}
             color={
-              historyDateFilter === 'custom' ? COLORS.cream : COLORS.forestGreen
+              historyDateFilter === 'custom' ? colors.onPrimary : colors.primaryAccentText
             }
           />
           <Text
@@ -1846,16 +1858,16 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={styles.historyRefreshBtn}
         >
-          <RotateCw size={13} color={COLORS.forestGreen} />
+          <RotateCw size={13} color={colors.primaryAccentText} />
           <Text style={styles.historyRefreshBtnText}>Refresh</Text>
         </TouchableOpacity>
       </View>
     </View>
-  ), [historySearch, historyDateFilter, historyCustomDate, filteredOrdersCount, filteredRevenue, refreshOrders]);
+  ), [historySearch, historyDateFilter, historyCustomDate, filteredOrdersCount, filteredRevenue, refreshOrders, colors, styles]);
 
   const historyEmpty = useMemo(() => (
     <View style={styles.historyEmptyCard}>
-      <Clock size={36} color={COLORS.natural} strokeWidth={1.5} />
+      <Clock size={36} color={colors.textSecondary} strokeWidth={1.5} />
       <Text style={styles.historyEmptyTitle}>No Orders Found</Text>
       <Text style={styles.historyEmptySubtitle}>
         {historySearch
@@ -1863,12 +1875,34 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
           : 'No orders recorded for this date filter.'}
       </Text>
     </View>
-  ), [historySearch]);
+  ), [historySearch, colors, styles]);
 
   return (
     <View style={styles.container}>
       {/* Brand Header */}
-      <BrandHeader subtitle="Cart Management Hub" />
+      <BrandHeader
+        subtitle="Cart Management Hub"
+        rightElement={
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => {
+              try {
+                Haptics.selectionAsync();
+              } catch {}
+              toggleTheme();
+            }}
+            hitSlop={8}
+            style={styles.headerThemeToggleBtn}
+            accessibilityLabel="Toggle theme"
+          >
+            {isDark ? (
+              <Sun size={18} color={colors.warning} strokeWidth={2.2} />
+            ) : (
+              <Moon size={18} color={colors.textPrimary} strokeWidth={2.2} />
+            )}
+          </TouchableOpacity>
+        }
+      />
 
       {/* Sub-view Header if inside sub-screens */}
       {currentView !== 'hub' && (
@@ -1884,7 +1918,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={styles.subviewBackBtn}
           >
-            <ChevronLeft size={20} color={COLORS.forestGreen} strokeWidth={2.4} />
+            <ChevronLeft size={20} color={colors.primaryAccentText} strokeWidth={2.4} />
           </TouchableOpacity>
           <Text style={styles.subviewNavTitle}>
             {currentView === 'dish_tally'
@@ -1979,7 +2013,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   </View>
 
 
-                  <Sparkles size={24} color={COLORS.apricot} />
+                  <Sparkles size={24} color={colors.warningText} />
                 </View>
 
                 {/* Admin Feature Navigation Grid */}
@@ -1995,7 +2029,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   >
                     <View style={styles.cardLeftContent}>
                       <View style={styles.cloudHubIconCircle}>
-                        <Cloud size={22} color="#11381E" strokeWidth={2.2} />
+                        <Cloud size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                       </View>
 
                       <View style={styles.cardTextGroup}>
@@ -2006,7 +2040,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       </View>
                     </View>
 
-                    <ChevronRight size={20} color="#11381E" strokeWidth={2.2} />
+                    <ChevronRight size={20} color={colors.primaryAccentText} strokeWidth={2.2} />
                   </TouchableOpacity>
 
                   {/* Feature Tile 2: UPI & QR Code Setup */}
@@ -2017,18 +2051,18 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   >
                     <View style={styles.cardLeftContent}>
                       <View style={styles.cardIconBadge}>
-                        <Smartphone size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                        <Smartphone size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                       </View>
 
                       <View style={styles.cardTextGroup}>
                         <Text style={styles.cardMainTitle}>UPI & QR Code Setup</Text>
                         <Text style={styles.cardSubtitle}>
-                          Manage UPI ID & dynamic payment QR
+                          Manage UPI ID & dynamic QR
                         </Text>
                       </View>
                     </View>
 
-                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <ChevronRight size={20} color={colors.primaryAccentText} strokeWidth={2.2} />
                   </TouchableOpacity>
 
                   {/* Feature Tile 2: Dish Tally */}
@@ -2039,7 +2073,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   >
                     <View style={styles.cardLeftContent}>
                       <View style={styles.cardIconBadge}>
-                        <UtensilsCrossed size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                        <UtensilsCrossed size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                       </View>
 
                       <View style={styles.cardTextGroup}>
@@ -2050,7 +2084,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       </View>
                     </View>
 
-                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <ChevronRight size={20} color={colors.primaryAccentText} strokeWidth={2.2} />
                   </TouchableOpacity>
 
                   {/* Feature Tile 4: Menu Management */}
@@ -2061,7 +2095,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   >
                     <View style={styles.cardLeftContent}>
                       <View style={styles.cardIconBadge}>
-                        <UtensilsCrossed size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                        <UtensilsCrossed size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                       </View>
 
                       <View style={styles.cardTextGroup}>
@@ -2072,7 +2106,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       </View>
                     </View>
 
-                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <ChevronRight size={20} color={colors.primaryAccentText} strokeWidth={2.2} />
                   </TouchableOpacity>
 
                   {/* Feature Tile 5: Order History */}
@@ -2083,7 +2117,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   >
                     <View style={styles.cardLeftContent}>
                       <View style={styles.cardIconBadge}>
-                        <History size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                        <History size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                       </View>
 
                       <View style={styles.cardTextGroup}>
@@ -2094,7 +2128,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       </View>
                     </View>
 
-                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <ChevronRight size={20} color={colors.primaryAccentText} strokeWidth={2.2} />
                   </TouchableOpacity>
 
                   {/* Feature Tile 6: Customer Directory */}
@@ -2105,18 +2139,18 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   >
                     <View style={styles.cardLeftContent}>
                       <View style={styles.cardIconBadge}>
-                        <Users size={22} color={COLORS.forest} strokeWidth={2.2} />
+                        <Users size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                       </View>
 
                       <View style={styles.cardTextGroup}>
                         <Text style={styles.cardMainTitle}>Customer Directory</Text>
                         <Text style={styles.cardSubtitle}>
-                          Sync phone contacts & send holiday updates
+                          Sync contact data
                         </Text>
                       </View>
                     </View>
 
-                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <ChevronRight size={20} color={colors.primaryAccentText} strokeWidth={2.2} />
                   </TouchableOpacity>
 
                   {/* Feature Tile 7: Export Report */}
@@ -2127,7 +2161,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   >
                     <View style={styles.cardLeftContent}>
                       <View style={styles.cardIconBadge}>
-                        <FileSpreadsheet size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                        <FileSpreadsheet size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                       </View>
 
                       <View style={styles.cardTextGroup}>
@@ -2138,7 +2172,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       </View>
                     </View>
 
-                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <ChevronRight size={20} color={colors.primaryAccentText} strokeWidth={2.2} />
                   </TouchableOpacity>
 
                   {/* Feature Tile 8: Printer Settings */}
@@ -2149,18 +2183,18 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   >
                     <View style={styles.cardLeftContent}>
                       <View style={styles.cardIconBadge}>
-                        <Printer size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                        <Printer size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                       </View>
 
                       <View style={styles.cardTextGroup}>
                         <Text style={styles.cardMainTitle}>Printer Settings</Text>
                         <Text style={styles.cardSubtitle}>
-                          Paper width (80mm / 58mm) & RawBT setup
+                          Paper width & RawBT setup
                         </Text>
                       </View>
                     </View>
 
-                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <ChevronRight size={20} color={colors.primaryAccentText} strokeWidth={2.2} />
                   </TouchableOpacity>
 
                   {/* Feature Tile 8: Notification Channel */}
@@ -2171,14 +2205,14 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   >
                     <View style={styles.cardLeftContent}>
                       <View style={styles.cardIconBadge}>
-                        <MessageSquare size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                        <MessageSquare size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                       </View>
 
                       <View style={styles.cardTextGroup}>
                         <Text style={styles.cardMainTitle}>Notification Channel</Text>
                         <Text style={styles.cardSubtitle}>
                           {notifyChannel === 'whatsapp_business'
-                            ? 'WhatsApp Business (Default / Cart SIM)'
+                            ? 'WhatsApp Business'
                             : notifyChannel === 'whatsapp'
                               ? 'Standard WhatsApp'
                               : 'SMS (Offline Text Messaging)'}
@@ -2186,7 +2220,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       </View>
                     </View>
 
-                    <ChevronRight size={20} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <ChevronRight size={20} color={colors.primaryAccentText} strokeWidth={2.2} />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -2211,11 +2245,11 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 {/* Top Action & Search Bar */}
                 <View style={styles.menuManageHeaderRow}>
                   <View style={styles.menuSearchBar}>
-                    <Search size={16} color={COLORS.natural} />
+                    <Search size={16} color={colors.textSecondary} />
                     <TextInput
                       style={styles.menuSearchInput}
                       placeholder="Search dishes by name or category..."
-                      placeholderTextColor={COLORS.natural}
+                      placeholderTextColor={colors.textSecondary}
                       value={menuSearch}
                       onChangeText={setMenuSearch}
                     />
@@ -2228,7 +2262,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                     onPress={handleResetMenu}
                     style={styles.resetMenuBtn}
                   >
-                    <RotateCw size={14} color={COLORS.danger} strokeWidth={2.4} />
+                    <RotateCw size={14} color={colors.danger} strokeWidth={2.4} />
                     <Text style={styles.resetMenuBtnText}>Reset</Text>
                   </TouchableOpacity>
 
@@ -2237,7 +2271,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                     onPress={handleOpenCreateDish}
                     style={styles.primaryNewDishBtn}
                   >
-                    <Plus size={15} color={COLORS.canvas} strokeWidth={2.6} />
+                    <Plus size={15} color={colors.onPrimary} strokeWidth={2.6} />
                     <Text style={styles.primaryNewDishBtnText}>New</Text>
                   </TouchableOpacity>
                 </View>
@@ -2256,7 +2290,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                         isResettingSoldOut && styles.btnDisabled,
                       ]}
                     >
-                      <RotateCw size={13} color={COLORS.white} strokeWidth={2.4} />
+                      <RotateCw size={13} color={colors.onPrimary} strokeWidth={2.4} />
                       <Text style={styles.resetAllSoldOutBtnText}>
                         {isResettingSoldOut ? 'Resetting...' : 'Reset All Sold Out'}
                       </Text>
@@ -2328,7 +2362,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                                   resizeMode="cover"
                                 />
                               ) : (
-                                <UtensilsCrossed size={20} color={COLORS.natural} />
+                                <UtensilsCrossed size={20} color={colors.textSecondary} />
                               )}
                               {isSoldOut && (
                                 <View style={styles.soldOutOverlayBadge}>
@@ -2366,14 +2400,14 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                               onPress={() => handleOpenEdit(dish)}
                               style={styles.actionIconPill}
                             >
-                              <Edit2 size={14} color={COLORS.organic} />
+                              <Edit2 size={14} color={colors.textPrimary} />
                             </TouchableOpacity>
 
                             <TouchableOpacity
                               onPress={() => handleDeleteDish(dish)}
                               style={styles.actionIconPill}
                             >
-                              <Trash2 size={14} color={COLORS.danger} />
+                              <Trash2 size={14} color={colors.danger} />
                             </TouchableOpacity>
                           </View>
                         </View>
@@ -2463,7 +2497,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
               <View style={styles.cardSurface}>
                 <View style={styles.cardSurfaceHeader}>
                   <View style={styles.cardHeaderLeftGroup}>
-                    <FileSpreadsheet size={18} color={COLORS.apricot} />
+                    <FileSpreadsheet size={18} color={colors.warningText} />
                     <Text style={styles.cardSurfaceTitle}>EXPORT SALES DATA</Text>
                   </View>
                 </View>
@@ -2526,7 +2560,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                           }}
                           style={styles.datePickerTriggerBtn}
                         >
-                          <CalendarIcon size={15} color={COLORS.apricot} />
+                          <CalendarIcon size={15} color={colors.warningText} />
                           <Text style={styles.datePickerTriggerText}>
                             {formatDateClean(customStart)}
                           </Text>
@@ -2543,7 +2577,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                           }}
                           style={styles.datePickerTriggerBtn}
                         >
-                          <CalendarIcon size={15} color={COLORS.apricot} />
+                          <CalendarIcon size={15} color={colors.warningText} />
                           <Text style={styles.datePickerTriggerText}>
                             {formatDateClean(customEnd)}
                           </Text>
@@ -2573,7 +2607,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 {/* Empty State Banner when 0 matching orders */}
                 {exportPreviewCount.count === 0 && (
                   <View style={styles.exportEmptyBanner}>
-                    <AlertCircle size={16} color={COLORS.natural} strokeWidth={2} />
+                    <AlertCircle size={16} color={colors.textSecondary} strokeWidth={2} />
                     <Text style={styles.exportEmptyBannerText}>
                       No orders found for the selected period.
                     </Text>
@@ -2592,7 +2626,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       (isExportingPdf || exportPreviewCount.count === 0) && styles.btnDisabled,
                     ]}
                   >
-                    <FileText size={18} color={COLORS.cream} strokeWidth={2.4} />
+                    <FileText size={18} color={colors.onPrimary} strokeWidth={2.4} />
                     <Text style={styles.primaryPdfExportBtnText}>
                       {isExportingPdf ? 'Generating PDF...' : 'Export PDF'}
                     </Text>
@@ -2608,7 +2642,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       (isExportingCsv || exportPreviewCount.count === 0) && styles.btnDisabled,
                     ]}
                   >
-                    <FileSpreadsheet size={18} color={COLORS.forestGreen} strokeWidth={2.2} />
+                    <FileSpreadsheet size={18} color={colors.primaryAccentText} strokeWidth={2.2} />
                     <Text style={styles.secondaryCsvExportBtnText}>
                       {isExportingCsv ? 'Generating CSV...' : 'Export CSV'}
                     </Text>
@@ -2625,7 +2659,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 <View style={styles.upiConfigCard}>
                   <View style={styles.upiCardHeader}>
                     <View style={styles.cardIconBadge}>
-                      <Smartphone size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      <Smartphone size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                     </View>
                     <View style={styles.upiCardHeaderTextGroup}>
                       <Text style={styles.cardMainTitle}>UPI & QR Payment Setup</Text>
@@ -2642,7 +2676,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       <TextInput
                         style={styles.upiInput}
                         placeholder="Kōji"
-                        placeholderTextColor={COLORS.natural}
+                        placeholderTextColor={colors.textSecondary}
                         value={merchantName}
                         onChangeText={setMerchantName}
                       />
@@ -2654,7 +2688,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       <TextInput
                         style={styles.upiInput}
                         placeholder="e.g. koji@okicici or 9876543210@paytm"
-                        placeholderTextColor={COLORS.natural}
+                        placeholderTextColor={colors.textSecondary}
                         value={upiId}
                         onChangeText={setUpiId}
                         autoCapitalize="none"
@@ -2671,13 +2705,13 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                             <QRCode
                               value={`upi://pay?pa=${encodeURIComponent(upiId.trim())}&pn=${encodeURIComponent(merchantName.trim() || 'Kōji')}&cu=INR`}
                               size={76}
-                              color={COLORS.organic}
-                              backgroundColor={COLORS.white}
+                              color="#11381E"
+                              backgroundColor="#FFFFFF"
                             />
                           </View>
                         ) : (
                           <View style={styles.miniQrPlaceholder}>
-                            <QrCode size={26} color={COLORS.natural} />
+                            <QrCode size={26} color={colors.textSecondary} />
                             <Text style={styles.miniQrPlaceholderText}>Enter VPA</Text>
                           </View>
                         )}
@@ -2692,7 +2726,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                         </Text>
                         {upiId.trim() ? (
                           <View style={styles.upiVerifiedBadge}>
-                            <CheckCircle2 size={11} color={COLORS.veg} />
+                            <CheckCircle2 size={11} color={colors.success} />
                             <Text style={styles.upiVerifiedBadgeText}>QR Ready</Text>
                           </View>
                         ) : null}
@@ -2708,7 +2742,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                         isUpiSaved && styles.upiSaveBtnSuccess,
                       ]}
                     >
-                      <CheckCircle2 size={16} color={COLORS.cream} strokeWidth={2.4} />
+                      <CheckCircle2 size={16} color={colors.onPrimary} strokeWidth={2.4} />
                       <Text style={styles.upiSaveBtnText}>
                         {isUpiSaved ? 'UPI Settings Saved! ✓' : 'Save UPI Settings'}
                       </Text>
@@ -2726,7 +2760,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 <View style={styles.upiConfigCard}>
                   <View style={styles.upiCardHeader}>
                     <View style={styles.cardIconBadge}>
-                      <Printer size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      <Printer size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                     </View>
                     <View style={styles.upiCardHeaderTextGroup}>
                       <Text style={styles.cardMainTitle}>Thermal Printer Settings</Text>
@@ -2777,7 +2811,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                           </Text>
                           {paperWidth === 48 && (
                             <View style={styles.paperWidthCheckCircle}>
-                              <Check size={14} color={COLORS.white} strokeWidth={2.6} />
+                              <Check size={14} color={colors.onPrimary} strokeWidth={2.6} />
                             </View>
                           )}
                         </TouchableOpacity>
@@ -2811,7 +2845,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                           </Text>
                           {paperWidth === 32 && (
                             <View style={styles.paperWidthCheckCircle}>
-                              <Check size={14} color={COLORS.white} strokeWidth={2.6} />
+                              <Check size={14} color={colors.onPrimary} strokeWidth={2.6} />
                             </View>
                           )}
                         </TouchableOpacity>
@@ -2821,7 +2855,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                     {/* Section 2: RawBT App Configuration Helper */}
                     <View style={styles.rawbtHelperBox}>
                       <View style={styles.rawbtHelperHeader}>
-                        <AlertCircle size={16} color={COLORS.forestGreen} />
+                        <AlertCircle size={16} color={colors.primaryAccentText} />
                         <Text style={styles.rawbtHelperTitle}>RawBT Configuration Tip</Text>
                       </View>
                       <Text style={styles.rawbtHelperText}>
@@ -2872,7 +2906,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 <View style={styles.upiConfigCard}>
                   <View style={styles.upiCardHeader}>
                     <View style={styles.cardIconBadge}>
-                      <MessageSquare size={22} color={COLORS.forestGreen} strokeWidth={2.2} />
+                      <MessageSquare size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                     </View>
                     <View style={styles.upiCardHeaderTextGroup}>
                       <Text style={styles.cardMainTitle}>Customer Notifications</Text>
@@ -2923,7 +2957,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                           </Text>
                           {notifyChannel === 'whatsapp_business' && (
                             <View style={styles.paperWidthCheckCircle}>
-                              <Check size={14} color={COLORS.white} strokeWidth={2.6} />
+                              <Check size={14} color={colors.onPrimary} strokeWidth={2.6} />
                             </View>
                           )}
                         </TouchableOpacity>
@@ -2957,7 +2991,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                           </Text>
                           {notifyChannel === 'whatsapp' && (
                             <View style={styles.paperWidthCheckCircle}>
-                              <Check size={14} color={COLORS.white} strokeWidth={2.6} />
+                              <Check size={14} color={colors.onPrimary} strokeWidth={2.6} />
                             </View>
                           )}
                         </TouchableOpacity>
@@ -2980,8 +3014,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                             >
                               SMS (Offline Text)
                             </Text>
-                            <View style={[styles.paperWidthDefaultBadge, { backgroundColor: COLORS.sage }]}>
-                              <Text style={[styles.paperWidthDefaultBadgeText, { color: COLORS.slate }]}>
+                            <View style={[styles.paperWidthDefaultBadge, { backgroundColor: colors.chipBg }]}>
+                              <Text style={[styles.paperWidthDefaultBadgeText, { color: colors.textSecondary }]}>
                                 No Internet
                               </Text>
                             </View>
@@ -2996,7 +3030,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                           </Text>
                           {notifyChannel === 'sms' && (
                             <View style={styles.paperWidthCheckCircle}>
-                              <Check size={14} color={COLORS.white} strokeWidth={2.6} />
+                              <Check size={14} color={colors.onPrimary} strokeWidth={2.6} />
                             </View>
                           )}
                         </TouchableOpacity>
@@ -3006,7 +3040,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                     {/* Section 2: Fallback Assurance Helper Box */}
                     <View style={styles.rawbtHelperBox}>
                       <View style={styles.rawbtHelperHeader}>
-                        <AlertCircle size={16} color={COLORS.forestGreen} />
+                        <AlertCircle size={16} color={colors.primaryAccentText} />
                         <Text style={styles.rawbtHelperTitle}>Automatic Fallback Protection</Text>
                       </View>
                       <Text style={styles.rawbtHelperText}>
@@ -3061,7 +3095,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                     setEditingDish(null);
                   }}
                 >
-                  <X size={20} color={COLORS.forest} />
+                  <X size={20} color={colors.primaryAccentText} />
                 </TouchableOpacity>
               </View>
 
@@ -3071,7 +3105,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 <TextInput
                   style={styles.textInputHeightMatched}
                   placeholder="e.g. Schezwan Crispy Tofu Wok"
-                  placeholderTextColor={COLORS.slate}
+                  placeholderTextColor={colors.textSecondary}
                   value={dishName}
                   onChangeText={setDishName}
                 />
@@ -3083,7 +3117,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                     <TextInput
                       style={styles.textInputHeightMatched}
                       placeholder="250"
-                      placeholderTextColor={COLORS.slate}
+                      placeholderTextColor={colors.textSecondary}
                       value={dishPrice}
                       onChangeText={setDishPrice}
                       keyboardType="numeric"
@@ -3160,7 +3194,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                   <TextInput
                     style={[styles.textInputHeightMatched, { marginTop: 6 }]}
                     placeholder="Type custom category (e.g. Dim Sum)..."
-                    placeholderTextColor={COLORS.slate}
+                    placeholderTextColor={colors.textSecondary}
                     value={dishCustomCategory}
                     onChangeText={setDishCustomCategory}
                     autoFocus={dishCategory === 'Custom' && !dishCustomCategory}
@@ -3172,7 +3206,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 <TextInput
                   style={[styles.textInput, styles.multilineInput]}
                   placeholder="Key ingredients, flavor profile, and cooking style..."
-                  placeholderTextColor={COLORS.slate}
+                  placeholderTextColor={colors.textSecondary}
                   value={dishDescription}
                   onChangeText={setDishDescription}
                   multiline
@@ -3184,7 +3218,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 <TextInput
                   style={styles.textInputHeightMatched}
                   placeholder="https://images.unsplash.com/..."
-                  placeholderTextColor={COLORS.slate}
+                  placeholderTextColor={colors.textSecondary}
                   value={dishImageUrl}
                   onChangeText={setDishImageUrl}
                   autoCapitalize="none"
@@ -3268,7 +3302,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                     isSubmittingDish && styles.btnDisabled,
                   ]}
                 >
-                  <CheckCircle2 size={18} color={COLORS.canvas} />
+                  <CheckCircle2 size={18} color={colors.onPrimary} />
                   <Text style={styles.primaryActionBtnText}>
                     {isSubmittingDish
                       ? 'Saving...'
@@ -3336,10 +3370,10 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.ivory,
+    backgroundColor: colors.background,
   },
   keyboardAvoider: {
     flex: 1,
@@ -3354,21 +3388,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 20,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderWidth: 1.2,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
   },
   manageCategoryPillActive: {
-    backgroundColor: COLORS.forestGreen,
-    borderColor: COLORS.forestGreen,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   manageCategoryPillText: {
     fontSize: 12,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.semibold,
   },
   manageCategoryPillTextActive: {
-    color: COLORS.cream,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   subviewNavHeader: {
@@ -3378,12 +3412,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
-    backgroundColor: COLORS.ivory,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.background,
   },
   subviewNavTitle: {
     fontSize: 15,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.heavy,
     letterSpacing: 0.3,
   },
@@ -3395,7 +3429,7 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.sm,
     paddingBottom: SPACING.xxxl,
   },
-  // HUB STYLES (Elevated Dark Cards)
+  // HUB STYLES
   hubContainer: {
     gap: SPACING.md,
   },
@@ -3403,34 +3437,44 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.cardBg,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: SPACING.lg,
     borderWidth: 1.5,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     marginBottom: SPACING.xs,
   },
   hubWelcomeTitle: {
     fontSize: 16,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.heavy,
   },
   hubWelcomeSubtitle: {
     fontSize: 12,
-    color: COLORS.textMuted,
+    color: colors.textSecondary,
     ...FONTS.medium,
     marginTop: 2,
+  },
+  headerThemeToggleBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   elevatedDarkCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 18,
     padding: SPACING.lg,
     borderWidth: 1,
-    borderColor: 'rgba(140, 158, 145, 0.3)',
-    shadowColor: COLORS.forestGreen,
+    borderColor: colors.border,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 6,
@@ -3478,24 +3522,24 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(140, 158, 145, 0.2)',
+    borderColor: colors.border,
   },
   cardTextGroup: {
     flex: 1,
   },
   cardMainTitle: {
     fontSize: 16,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
     letterSpacing: 0.2,
   },
   cardSubtitle: {
     fontSize: 12,
-    color: COLORS.natural,
+    color: colors.textSecondary,
     ...FONTS.medium,
     marginTop: 2,
   },
@@ -3510,17 +3554,17 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
     borderRadius: 12,
     borderWidth: 1.2,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     height: 42,
   },
   menuSearchInput: {
     flex: 1,
     fontSize: 13,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     marginLeft: 6,
     ...FONTS.regular,
   },
@@ -3528,28 +3572,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.dangerTint,
+    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: COLORS.danger,
+    borderColor: colors.danger,
     borderRadius: 12,
     paddingHorizontal: 12,
     height: 42,
   },
   resetMenuBtnText: {
     fontSize: 12,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.bold,
   },
   primaryNewDishBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.organic,
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingHorizontal: 14,
     height: 42,
     justifyContent: 'center',
-    shadowColor: COLORS.organic,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.15,
     shadowRadius: 2,
@@ -3557,17 +3601,17 @@ const styles = StyleSheet.create({
   },
   primaryNewDishBtnText: {
     fontSize: 12,
-    color: COLORS.ivory,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   soldOutResetBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(17, 56, 30, 0.16)',
+    borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginBottom: SPACING.sm,
@@ -3575,7 +3619,7 @@ const styles = StyleSheet.create({
   },
   soldOutResetCountText: {
     fontSize: 12.5,
-    color: '#11381E',
+    color: colors.primaryAccentText,
     ...FONTS.semibold,
     flex: 1,
   },
@@ -3583,14 +3627,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#11381E',
+    backgroundColor: colors.primary,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 9,
   },
   resetAllSoldOutBtnText: {
     fontSize: 12,
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   menuManageContainer: {
@@ -3614,16 +3658,16 @@ const styles = StyleSheet.create({
   },
   manageDishCard: {
     flexDirection: 'column',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 14,
     padding: SPACING.md,
     borderWidth: 1.5,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     marginBottom: SPACING.sm,
   },
   manageDishCardOffMenu: {
-    backgroundColor: '#F6F8F9',
-    borderColor: '#DCE2E8',
+    backgroundColor: colors.mutedSurface,
+    borderColor: colors.slateBorder,
   },
   manageDishTopRow: {
     flexDirection: 'row',
@@ -3642,9 +3686,9 @@ const styles = StyleSheet.create({
     height: 52,
     borderRadius: 10,
     overflow: 'hidden',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -3666,7 +3710,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   soldOutOverlayText: {
-    color: COLORS.ivory,
+    color: '#FFFFFF',
     fontSize: 8,
     ...FONTS.heavy,
   },
@@ -3681,32 +3725,32 @@ const styles = StyleSheet.create({
   },
   manageDishCat: {
     fontSize: 9,
-    color: COLORS.textMuted,
+    color: colors.textSecondary,
     ...FONTS.semibold,
     textTransform: 'uppercase',
   },
   manageDishName: {
     fontSize: 13,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   textLineThrough: {
     textDecorationLine: 'line-through',
-    color: COLORS.textMuted,
+    color: colors.textSecondary,
   },
   manageDishPrice: {
     fontSize: 13,
-    color: COLORS.apricot,
+    color: colors.warningText,
     ...FONTS.heavy,
     marginTop: 2,
   },
   availabilitySegmentedBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F3F6F2',
+    backgroundColor: colors.mutedSurface,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     padding: 3,
     gap: 4,
     marginTop: 10,
@@ -3723,21 +3767,21 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   availabilitySegmentAvailableActive: {
-    backgroundColor: '#11381E',
+    backgroundColor: colors.primary,
   },
   availabilitySegmentSoldOutActive: {
-    backgroundColor: COLORS.amber,
+    backgroundColor: colors.warning,
   },
   availabilitySegmentOffMenuActive: {
-    backgroundColor: '#64748B',
+    backgroundColor: colors.slateText,
   },
   availabilitySegmentText: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.semibold,
   },
   availabilitySegmentTextActive: {
-    color: COLORS.white,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   dishIconButtonsGroup: {
@@ -3749,17 +3793,17 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 6,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   // FORM / SURFACE STYLES
   cardSurface: {
-    backgroundColor: COLORS.cardBg,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: SPACING.md,
     borderWidth: 1.5,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     marginBottom: SPACING.md,
   },
   cardSurfaceHeader: {
@@ -3768,7 +3812,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: SPACING.xs,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
+    borderBottomColor: colors.border,
     marginBottom: SPACING.xs,
   },
   cardHeaderLeftGroup: {
@@ -3778,46 +3822,46 @@ const styles = StyleSheet.create({
   },
   cardSurfaceTitle: {
     fontSize: 12,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.heavy,
     letterSpacing: 0.8,
   },
   liveTag: {
     fontSize: 10,
-    color: COLORS.apricot,
+    color: colors.warningText,
     ...FONTS.bold,
-    backgroundColor: COLORS.amberTint,
+    backgroundColor: colors.warningBg,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
   fieldLabel: {
     fontSize: 11,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     ...FONTS.bold,
     marginTop: 8,
     marginBottom: 4,
   },
   textInput: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 13,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.regular,
   },
   textInputHeightMatched: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     height: 44,
     fontSize: 13,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     justifyContent: 'center',
     ...FONTS.regular,
   },
@@ -3847,28 +3891,28 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    backgroundColor: COLORS.white,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceElevated,
   },
   vegOptionBtnActive: {
-    borderColor: COLORS.veg,
-    backgroundColor: COLORS.successTint,
+    borderColor: colors.success,
+    backgroundColor: colors.successBg,
   },
   nonVegOptionBtnActive: {
-    borderColor: COLORS.nonVeg,
-    backgroundColor: COLORS.dangerTint,
+    borderColor: colors.danger,
+    backgroundColor: colors.dangerBg,
   },
   vegOptionText: {
     fontSize: 11,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.medium,
   },
   vegOptionTextActive: {
-    color: COLORS.veg,
+    color: colors.success,
     ...FONTS.bold,
   },
   nonVegOptionTextActive: {
-    color: COLORS.nonVeg,
+    color: colors.danger,
     ...FONTS.bold,
   },
   categoryPillsGroup: {
@@ -3881,36 +3925,36 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    backgroundColor: COLORS.white,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceElevated,
   },
   catChipSelected: {
-    borderColor: COLORS.organic,
-    backgroundColor: COLORS.organic,
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
   },
   catChipText: {
     fontSize: 11,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.medium,
   },
   catChipTextSelected: {
-    color: COLORS.ivory,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   datePickerTriggerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     height: 44,
   },
   datePickerTriggerText: {
     fontSize: 13,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.medium,
   },
   primaryActionBtn: {
@@ -3918,11 +3962,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    backgroundColor: COLORS.organic,
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 13,
     marginTop: SPACING.md,
-    shadowColor: COLORS.organic,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
@@ -3930,7 +3974,7 @@ const styles = StyleSheet.create({
   },
   primaryActionBtnText: {
     fontSize: 14,
-    color: COLORS.ivory,
+    color: colors.onPrimary,
     ...FONTS.heavy,
   },
   exportActionButtonsRow: {
@@ -3944,10 +3988,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    backgroundColor: COLORS.forestGreen,
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 13,
-    shadowColor: COLORS.forestGreen,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
@@ -3955,7 +3999,7 @@ const styles = StyleSheet.create({
   },
   primaryPdfExportBtnText: {
     fontSize: 13.5,
-    color: COLORS.cream,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   secondaryCsvExportBtn: {
@@ -3964,15 +4008,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1.5,
-    borderColor: COLORS.forestGreen,
+    borderColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 13,
   },
   secondaryCsvExportBtnText: {
     fontSize: 13.5,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   btnDisabled: {
@@ -3982,9 +4026,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
     borderWidth: 1,
-    borderColor: 'rgba(140, 158, 145, 0.4)',
+    borderColor: colors.border,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -3992,13 +4036,13 @@ const styles = StyleSheet.create({
   },
   exportEmptyBannerText: {
     fontSize: 13,
-    color: COLORS.natural,
+    color: colors.textSecondary,
     ...FONTS.medium,
     flex: 1,
   },
   exportDesc: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     ...FONTS.regular,
     lineHeight: 17,
     marginBottom: SPACING.sm,
@@ -4015,25 +4059,25 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1.2,
-    borderColor: COLORS.borderLight,
-    backgroundColor: COLORS.white,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceElevated,
     alignItems: 'center',
   },
   rangeChipSelected: {
-    borderColor: COLORS.organic,
-    backgroundColor: COLORS.organic,
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
   },
   rangeChipText: {
     fontSize: 12,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.semibold,
   },
   rangeChipTextSelected: {
-    color: COLORS.ivory,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   customDateWrapper: {
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     padding: SPACING.sm,
     borderRadius: 10,
     marginBottom: SPACING.sm,
@@ -4041,7 +4085,7 @@ const styles = StyleSheet.create({
   exportPreviewBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 12,
     paddingVertical: SPACING.sm,
     paddingHorizontal: SPACING.md,
@@ -4053,28 +4097,28 @@ const styles = StyleSheet.create({
   },
   previewMetricLabel: {
     fontSize: 11,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     ...FONTS.medium,
     marginBottom: 2,
   },
   previewMetricValue: {
     fontSize: 18,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.heavy,
   },
   previewMetricValueHighlight: {
     fontSize: 18,
-    color: COLORS.organic,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
   },
   previewDivider: {
     width: 1,
     height: 30,
-    backgroundColor: COLORS.borderLight,
+    backgroundColor: colors.border,
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: COLORS.overlay,
+    backgroundColor: colors.overlay,
     justifyContent: 'center',
     paddingHorizontal: SPACING.lg,
   },
@@ -4083,8 +4127,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalCard: {
-    backgroundColor: COLORS.ivory,
+    backgroundColor: colors.surface,
     borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: SPACING.lg,
     maxHeight: '85%',
     shadowColor: '#000',
@@ -4105,12 +4151,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: SPACING.sm,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
+    borderBottomColor: colors.border,
     marginBottom: SPACING.xs,
   },
   modalTitle: {
     fontSize: 16,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.heavy,
   },
   historyFlatList: {
@@ -4130,10 +4176,10 @@ const styles = StyleSheet.create({
   historySearchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: Platform.OS === 'ios' ? 10 : 6,
     gap: 8,
@@ -4142,7 +4188,7 @@ const styles = StyleSheet.create({
   historySearchInput: {
     flex: 1,
     fontSize: 13,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.medium,
   },
   historyDatePillsRow: {
@@ -4158,31 +4204,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
   },
   historyDatePillActive: {
-    backgroundColor: COLORS.forestGreen,
-    borderColor: COLORS.forestGreen,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   historyDatePillText: {
     fontSize: 12,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.semibold,
   },
   historyDatePillTextActive: {
-    color: COLORS.cream,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   historySummaryBanner: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.surface,
     borderRadius: 14,
     borderWidth: 1.2,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingVertical: 12,
     paddingHorizontal: 14,
     marginBottom: SPACING.md,
@@ -4196,11 +4242,11 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
   },
   historySummaryLabel: {
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   historySummaryValue: {
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   historyRefreshBtn: {
@@ -4210,43 +4256,43 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 8,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   historyRefreshBtnText: {
     fontSize: 11,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   historyEmptyCard: {
     alignItems: 'center',
     justifyContent: 'center',
     padding: SPACING.xl,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     marginTop: SPACING.md,
   },
   historyEmptyTitle: {
     fontSize: 15,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.bold,
     marginTop: SPACING.sm,
   },
   historyEmptySubtitle: {
     fontSize: 12,
-    color: COLORS.natural,
+    color: colors.textSecondary,
     ...FONTS.regular,
     textAlign: 'center',
     marginTop: 4,
   },
   historyCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     padding: SPACING.md,
     marginBottom: SPACING.md,
     shadowColor: '#000',
@@ -4284,12 +4330,12 @@ const styles = StyleSheet.create({
   },
   historyCardTimeText: {
     fontSize: 13,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   historyCardDateText: {
     fontSize: 11,
-    color: COLORS.natural,
+    color: colors.textSecondary,
     ...FONTS.medium,
     marginTop: 1,
   },
@@ -4300,7 +4346,7 @@ const styles = StyleSheet.create({
   },
   historyCardTotalAmountText: {
     fontSize: 16,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.heavy,
   },
   historyStatusBadge: {
@@ -4310,29 +4356,29 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   historyStatusBadgeCompleted: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.forestGreen,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   historyStatusBadgePreparing: {
-    backgroundColor: COLORS.amberTint,
-    borderColor: COLORS.apricot,
+    backgroundColor: colors.warningBg,
+    borderColor: colors.amberBorder,
   },
   historyStatusBadgeCancelled: {
-    backgroundColor: COLORS.dangerTint,
-    borderColor: COLORS.danger,
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
   },
   historyStatusBadgeText: {
     fontSize: 10,
     ...FONTS.bold,
   },
   historyStatusBadgeTextCompleted: {
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
   },
   historyStatusBadgeTextPreparing: {
-    color: COLORS.apricot,
+    color: colors.warningText,
   },
   historyStatusBadgeTextCancelled: {
-    color: COLORS.danger,
+    color: colors.danger,
   },
   historyCustomerRow: {
     flexDirection: 'row',
@@ -4340,14 +4386,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 6,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: colors.border,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: colors.border,
     marginBottom: 8,
   },
   historyCustomerText: {
     fontSize: 12,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.semibold,
     flex: 1,
     marginRight: 8,
@@ -4359,25 +4405,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   historyPaymentBadgeCompleted: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.forestGreen,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   historyPaymentBadgePending: {
-    backgroundColor: COLORS.amberTint,
-    borderColor: COLORS.amber,
+    backgroundColor: colors.warningBg,
+    borderColor: colors.amberBorder,
   },
   historyPaymentBadgeText: {
     fontSize: 11,
     ...FONTS.bold,
   },
   historyPaymentBadgeTextCompleted: {
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
   },
   historyPaymentBadgeTextPending: {
-    color: COLORS.amber,
+    color: colors.warningText,
   },
   historyCardDishesBox: {
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 10,
     padding: 8,
     gap: 4,
@@ -4398,28 +4444,28 @@ const styles = StyleSheet.create({
   },
   historyDishQtyText: {
     fontSize: 12,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   historyDishNameText: {
     fontSize: 12,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.medium,
     flex: 1,
   },
   historyDishAddonTag: {
     fontSize: 10,
-    color: COLORS.apricot,
+    color: colors.warningText,
     ...FONTS.bold,
   },
   historyDishPriceText: {
     fontSize: 12,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   historyCardNote: {
     fontSize: 11,
-    color: COLORS.apricot,
+    color: colors.warningText,
     ...FONTS.medium,
     fontStyle: 'italic',
     marginTop: 3,
@@ -4438,12 +4484,12 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderRadius: 10,
     borderWidth: 1.4,
-    borderColor: COLORS.forest,
-    backgroundColor: COLORS.white,
+    borderColor: colors.primary,
+    backgroundColor: colors.surfaceElevated,
   },
   historyBtnBillText: {
     fontSize: 11.5,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   historyBtnKot: {
@@ -4454,20 +4500,20 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingVertical: 9,
     borderRadius: 10,
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
   },
   historyBtnKotText: {
     fontSize: 11.5,
-    color: COLORS.cream,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   upiConfigCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 18,
     padding: SPACING.lg,
     borderWidth: 1.2,
-    borderColor: 'rgba(140, 158, 145, 0.35)',
-    shadowColor: COLORS.forestGreen,
+    borderColor: colors.border,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -4480,7 +4526,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingBottom: SPACING.sm,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
+    borderBottomColor: colors.border,
     marginBottom: SPACING.sm,
   },
   upiCardHeaderTextGroup: {
@@ -4495,28 +4541,28 @@ const styles = StyleSheet.create({
   },
   upiInputLabel: {
     fontSize: 10.5,
-    color: COLORS.apricot,
+    color: colors.warningText,
     ...FONTS.bold,
     letterSpacing: 0.8,
   },
   upiInput: {
     height: 44,
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.inputBg,
     borderRadius: 10,
     borderWidth: 1.2,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     fontSize: 13.5,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.medium,
   },
   upiPreviewContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 12,
     borderWidth: 1.2,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     padding: 10,
     gap: 12,
     marginVertical: 4,
@@ -4525,16 +4571,16 @@ const styles = StyleSheet.create({
     width: 86,
     height: 86,
     borderRadius: 10,
-    backgroundColor: COLORS.white,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
   },
   miniQrBox: {
     padding: 4,
-    backgroundColor: COLORS.white,
+    backgroundColor: '#FFFFFF',
   },
   miniQrPlaceholder: {
     alignItems: 'center',
@@ -4543,7 +4589,7 @@ const styles = StyleSheet.create({
   },
   miniQrPlaceholderText: {
     fontSize: 9.5,
-    color: COLORS.natural,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   upiPreviewRight: {
@@ -4552,12 +4598,12 @@ const styles = StyleSheet.create({
   },
   upiPreviewTitle: {
     fontSize: 12.5,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   upiPreviewSubtitle: {
     fontSize: 10.5,
-    color: COLORS.natural,
+    color: colors.textSecondary,
     ...FONTS.regular,
     lineHeight: 14,
   },
@@ -4565,7 +4611,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: COLORS.successTint,
+    backgroundColor: colors.successBg,
     alignSelf: 'flex-start',
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -4574,11 +4620,11 @@ const styles = StyleSheet.create({
   },
   upiVerifiedBadgeText: {
     fontSize: 9.5,
-    color: COLORS.veg,
+    color: colors.success,
     ...FONTS.bold,
   },
   upiSaveBtn: {
-    backgroundColor: COLORS.organic,
+    backgroundColor: colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -4586,18 +4632,18 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 10,
     marginTop: 4,
-    shadowColor: COLORS.organic,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
     elevation: 3,
   },
   upiSaveBtnSuccess: {
-    backgroundColor: COLORS.veg,
+    backgroundColor: colors.success,
   },
   upiSaveBtnText: {
     fontSize: 13.5,
-    color: COLORS.cream,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   subviewCardContainer: {
@@ -4612,13 +4658,13 @@ const styles = StyleSheet.create({
   },
   printerSectionLabel: {
     fontSize: 10.5,
-    color: COLORS.apricot,
+    color: colors.warningText,
     ...FONTS.bold,
     letterSpacing: 0.8,
   },
   printerSectionSub: {
     fontSize: 12,
-    color: COLORS.natural,
+    color: colors.textSecondary,
     ...FONTS.regular,
   },
   paperWidthOptionsRow: {
@@ -4626,16 +4672,16 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   paperWidthOptionCard: {
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     padding: 14,
     position: 'relative',
   },
   paperWidthOptionCardActive: {
-    backgroundColor: COLORS.sage,
-    borderColor: COLORS.forestGreen,
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
     borderWidth: 2,
   },
   paperWidthCardTop: {
@@ -4646,31 +4692,31 @@ const styles = StyleSheet.create({
   },
   paperWidthOptionTitle: {
     fontSize: 16,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   paperWidthOptionTitleActive: {
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
   },
   paperWidthDefaultBadge: {
-    backgroundColor: COLORS.successTint,
+    backgroundColor: colors.successBg,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,
   },
   paperWidthDefaultBadgeText: {
     fontSize: 10,
-    color: COLORS.veg,
+    color: colors.success,
     ...FONTS.bold,
   },
   paperWidthOptionDesc: {
     fontSize: 12,
-    color: COLORS.natural,
+    color: colors.textSecondary,
     ...FONTS.regular,
     paddingRight: 28,
   },
   paperWidthOptionDescActive: {
-    color: COLORS.organic,
+    color: colors.textPrimary,
   },
   paperWidthCheckCircle: {
     position: 'absolute',
@@ -4679,15 +4725,15 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: COLORS.forestGreen,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   rawbtHelperBox: {
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     padding: 12,
     gap: 4,
   },
@@ -4699,17 +4745,17 @@ const styles = StyleSheet.create({
   },
   rawbtHelperTitle: {
     fontSize: 12.5,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   rawbtHelperText: {
     fontSize: 12,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.medium,
   },
   rawbtHelperSubText: {
     fontSize: 11,
-    color: COLORS.natural,
+    color: colors.textSecondary,
     ...FONTS.regular,
   },
   autoPrintRow: {
@@ -4718,7 +4764,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
+    borderTopColor: colors.border,
     gap: 12,
   },
   autoPrintTextGroup: {
@@ -4726,12 +4772,12 @@ const styles = StyleSheet.create({
   },
   autoPrintTitle: {
     fontSize: 13.5,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   autoPrintSubtitle: {
     fontSize: 11,
-    color: COLORS.natural,
+    color: colors.textSecondary,
     ...FONTS.regular,
     marginTop: 2,
   },
@@ -4739,18 +4785,18 @@ const styles = StyleSheet.create({
     width: 48,
     height: 28,
     borderRadius: 14,
-    backgroundColor: COLORS.border,
+    backgroundColor: colors.border,
     padding: 3,
     justifyContent: 'center',
   },
   autoPrintToggleTrackActive: {
-    backgroundColor: COLORS.forestGreen,
+    backgroundColor: colors.primary,
   },
   autoPrintToggleThumb: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: COLORS.white,
+    backgroundColor: '#FFFFFF',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.2,
@@ -4766,12 +4812,12 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.xxl,
   },
   customerHeroCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: SPACING.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    shadowColor: COLORS.forest,
+    borderColor: colors.border,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 6,
@@ -4788,21 +4834,21 @@ const styles = StyleSheet.create({
   },
   customerHeroTitle: {
     fontSize: 15,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   customerHeroSubtitle: {
     fontSize: 11.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.regular,
     marginTop: 2,
   },
   syncAccountChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDF4',
+    backgroundColor: colors.successBg,
     borderWidth: 1.2,
-    borderColor: '#86EFAC',
+    borderColor: colors.success,
     borderRadius: 8,
     paddingVertical: 7,
     paddingHorizontal: 12,
@@ -4811,22 +4857,22 @@ const styles = StyleSheet.create({
   syncAccountChipText: {
     fontSize: 12.5,
     ...FONTS.semibold,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     flex: 1,
   },
   syncAccountChangeText: {
     fontSize: 11.5,
     ...FONTS.bold,
-    color: '#15803D',
+    color: colors.primaryAccentText,
     textDecorationLine: 'underline',
   },
   connectGooglePromptCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
     borderWidth: 1.2,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 8,
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -4841,13 +4887,13 @@ const styles = StyleSheet.create({
   connectGooglePromptText: {
     fontSize: 12.5,
     ...FONTS.semibold,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     flex: 1,
   },
   connectGooglePromptAction: {
     fontSize: 12,
     ...FONTS.bold,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
   },
   customerSyncActionsCol: {
     gap: 8,
@@ -4858,7 +4904,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
     paddingHorizontal: 14,
     borderRadius: 12,
     gap: 8,
@@ -4868,16 +4914,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.chipBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     borderRadius: 10,
     gap: 6,
   },
   customerHeroSecondarySmallBtnText: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.semibold,
   },
   customerHeroActionsRow: {
@@ -4892,14 +4938,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
     paddingHorizontal: 8,
     borderRadius: 12,
     gap: 6,
   },
   customerHeroPrimaryBtnText: {
     fontSize: 12.5,
-    color: COLORS.white,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   customerHeroSecondaryBtn: {
@@ -4908,28 +4954,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.chipBg,
     borderWidth: 1.2,
-    borderColor: COLORS.forest,
+    borderColor: colors.primary,
     paddingHorizontal: 8,
     borderRadius: 12,
     gap: 6,
   },
   customerHeroSecondaryBtnText: {
     fontSize: 12.5,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   // Account Selection Modal Styles
   accountModalCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     width: '94%',
     maxWidth: 440,
     maxHeight: '80%',
     padding: SPACING.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     alignSelf: 'center',
     shadowColor: '#000',
     shadowOpacity: 0.2,
@@ -4942,7 +4988,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: colors.border,
   },
   accountModalHeaderLeft: {
     flexDirection: 'row',
@@ -4956,12 +5002,12 @@ const styles = StyleSheet.create({
   accountModalTitle: {
     fontSize: 16,
     ...FONTS.heavy,
-    color: COLORS.forest,
+    color: colors.textPrimary,
   },
   accountModalSubtitle: {
     fontSize: 12,
     ...FONTS.regular,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     marginTop: 2,
   },
   accountModalCloseBtn: {
@@ -4978,19 +5024,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 10,
     borderWidth: 1.2,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.sage,
+    borderColor: colors.border,
+    backgroundColor: colors.chipBg,
     marginBottom: 8,
   },
   accountRowItemSelected: {
-    borderColor: COLORS.forest,
-    backgroundColor: '#F0FDF4',
+    borderColor: colors.primary,
+    backgroundColor: colors.successBg,
   },
   accountRowIconBox: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -5001,19 +5047,19 @@ const styles = StyleSheet.create({
   accountRowName: {
     fontSize: 13.5,
     ...FONTS.bold,
-    color: COLORS.forest,
+    color: colors.textPrimary,
   },
   accountRowType: {
     fontSize: 11,
     ...FONTS.medium,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     marginTop: 2,
   },
   accountRowCheckBadge: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: colors.successBg,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 6,
@@ -5025,16 +5071,16 @@ const styles = StyleSheet.create({
   accountChoicesSubtitle: {
     fontSize: 12,
     ...FONTS.regular,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     lineHeight: 18,
     marginBottom: 2,
   },
   accountChoiceCardPrimary: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDF4',
+    backgroundColor: colors.successBg,
     borderWidth: 1.5,
-    borderColor: '#86EFAC',
+    borderColor: colors.success,
     borderRadius: 12,
     padding: 12,
     gap: 12,
@@ -5042,9 +5088,9 @@ const styles = StyleSheet.create({
   accountChoiceCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 12,
     padding: 12,
     gap: 12,
@@ -5053,7 +5099,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: colors.successBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -5061,9 +5107,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -5073,13 +5119,13 @@ const styles = StyleSheet.create({
   accountChoiceTitle: {
     fontSize: 13.5,
     ...FONTS.bold,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     marginBottom: 2,
   },
   accountChoiceSubtitle: {
     fontSize: 11.5,
     ...FONTS.regular,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     lineHeight: 16,
   },
   accountModalFooter: {
@@ -5087,28 +5133,28 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: colors.border,
   },
   accountModalCancelBtn: {
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 8,
     borderWidth: 1.2,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceElevated,
   },
   accountModalCancelBtnText: {
     fontSize: 13,
     ...FONTS.semibold,
-    color: COLORS.forest,
+    color: colors.textPrimary,
   },
   customerSearchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: Platform.OS === 'ios' ? 10 : 6,
     gap: 8,
@@ -5116,7 +5162,7 @@ const styles = StyleSheet.create({
   customerSearchInput: {
     flex: 1,
     fontSize: 13,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.medium,
     paddingVertical: 0,
   },
@@ -5132,20 +5178,20 @@ const styles = StyleSheet.create({
   },
   customerListSectionTitle: {
     fontSize: 11.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     letterSpacing: 0.6,
     ...FONTS.bold,
   },
   customerListCountHint: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.regular,
   },
   customerEmptyCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     padding: SPACING.xxl,
     alignItems: 'center',
     justifyContent: 'center',
@@ -5153,13 +5199,13 @@ const styles = StyleSheet.create({
   },
   customerEmptyTitle: {
     fontSize: 15,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
     marginTop: 4,
   },
   customerEmptySubtitle: {
     fontSize: 12,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 18,
     ...FONTS.regular,
@@ -5187,10 +5233,10 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
   },
   customerLoadingCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingVertical: SPACING.xxl,
     paddingHorizontal: SPACING.lg,
     alignItems: 'center',
@@ -5199,7 +5245,7 @@ const styles = StyleSheet.create({
   },
   customerLoadingText: {
     fontSize: 13.5,
-    color: '#11381E',
+    color: colors.primaryAccentText,
     ...FONTS.semibold,
   },
   tabletCustomerCard: {
@@ -5211,12 +5257,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   customerRowLeft: {
     flexDirection: 'row',
@@ -5229,15 +5275,15 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.chipBg,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   customerAvatarText: {
     fontSize: 15,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   customerInfoCol: {
@@ -5247,12 +5293,12 @@ const styles = StyleSheet.create({
   },
   customerNameText: {
     fontSize: 15,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   customerPhoneText: {
     fontSize: 12,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   customerRowRight: {
@@ -5261,9 +5307,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   customerVisitBadge: {
-    backgroundColor: COLORS.amberTint,
+    backgroundColor: colors.warningBg,
     borderWidth: 1,
-    borderColor: COLORS.amber,
+    borderColor: colors.amberBorder,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
@@ -5272,7 +5318,7 @@ const styles = StyleSheet.create({
   },
   customerVisitBadgeText: {
     fontSize: 11,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
   },
   customerSendBtn: {
@@ -5280,25 +5326,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    backgroundColor: COLORS.successTint,
+    backgroundColor: colors.successBg,
     borderWidth: 1,
-    borderColor: COLORS.success,
+    borderColor: colors.success,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 10,
   },
   customerSendBtnSent: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.border,
+    backgroundColor: colors.successBg,
+    borderColor: colors.border,
   },
   customerSendBtnText: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   customerSendBtnTextSent: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   // Google Backup & Restore Styles
@@ -5315,29 +5361,29 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   hubBackupStatusConnected: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   hubBackupStatusDisconnected: {
-    backgroundColor: COLORS.canvas,
-    borderColor: COLORS.border,
+    backgroundColor: colors.mutedSurface,
+    borderColor: colors.border,
   },
   hubBackupStatusText: {
     fontSize: 9.5,
     ...FONTS.bold,
   },
   hubBackupStatusTextConnected: {
-    color: '#065F46',
+    color: colors.primaryAccentText,
   },
   hubBackupStatusTextDisconnected: {
-    color: COLORS.slate,
+    color: colors.textSecondary,
   },
   googleAvatarImage: {
     width: 44,
     height: 44,
     borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: COLORS.forestGreen,
+    borderColor: colors.primary,
   },
   directoryStatusBanner: {
     flexDirection: 'row',
@@ -5348,12 +5394,12 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   directoryStatusBannerError: {
-    backgroundColor: COLORS.dangerTint,
-    borderColor: '#FECACA',
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
   },
   directoryStatusBannerSuccess: {
-    backgroundColor: COLORS.successTint,
-    borderColor: '#A7F3D0',
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   directoryStatusBannerText: {
     flex: 1,
@@ -5362,19 +5408,19 @@ const styles = StyleSheet.create({
     ...FONTS.medium,
   },
   directoryStatusTextError: {
-    color: COLORS.danger,
+    color: colors.danger,
   },
   directoryStatusTextSuccess: {
-    color: '#065F46',
+    color: colors.primaryAccentText,
   },
   cloudHubIconCircle: {
     width: 44,
     height: 44,
     borderRadius: 999,
-    backgroundColor: '#EEF3EE',
+    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(140, 158, 145, 0.2)',
+    borderColor: colors.border,
   },
 });

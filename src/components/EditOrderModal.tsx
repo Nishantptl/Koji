@@ -27,7 +27,9 @@ import { VegBadge } from './VegBadge';
 import { TokenBadge } from './TokenBadge';
 import { getMenuItems, recalculateOrderTotal, formatTime } from '../services/storage';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { FONTS, SPACING } from '../constants/theme';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 
 const PRESET_KITCHEN_CHIPS = [
   'Extra Spicy',
@@ -83,6 +85,8 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
   onCancelOrder,
   onRequestRefund,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { isTablet, modalMaxWidth } = useResponsiveLayout();
   const [items, setItems] = useState<CartItem[]>(() =>
     order.items.map((i) => ({ ...i }))
@@ -328,7 +332,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
               }}
               style={styles.cancelOrderHeaderBtn}
             >
-              <Ban size={12} color={COLORS.danger} strokeWidth={2.4} />
+              <Ban size={12} color={colors.danger} strokeWidth={2.4} />
               <Text style={styles.cancelOrderHeaderBtnText}>Cancel Order</Text>
             </TouchableOpacity>
           )}
@@ -338,7 +342,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
           onPress={onClose}
           style={styles.closeButton}
         >
-          <X size={20} color={COLORS.forest} />
+          <X size={20} color={colors.primaryAccentText} />
         </TouchableOpacity>
       </View>
 
@@ -433,7 +437,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
                               ]}
                               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                             >
-                              <FileText size={10} color={cartItem.notes ? COLORS.forest : COLORS.slate} />
+                              <FileText size={10} color={cartItem.notes ? colors.primaryAccentText : colors.textSecondary} />
                               <Text
                                 style={[
                                   styles.itemNoteToggleText,
@@ -459,7 +463,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
                           disabled={isCannotDecrement}
                           style={[styles.stepperBtn, isCannotDecrement && styles.btnDisabled]}
                         >
-                          <Minus size={13} color={COLORS.white} />
+                          <Minus size={13} color={colors.onPrimary} />
                         </TouchableOpacity>
                         <Text style={styles.stepperQtyText}>
                           {cartItem.quantity}
@@ -468,7 +472,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
                           onPress={() => handleIncrement(idx)}
                           style={styles.stepperBtn}
                         >
-                          <Plus size={13} color={COLORS.white} />
+                          <Plus size={13} color={colors.onPrimary} />
                         </TouchableOpacity>
                       </View>
 
@@ -477,7 +481,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
                         disabled={servedCount > 0}
                         style={[styles.trashBtn, servedCount > 0 && styles.btnDisabled]}
                       >
-                        <Trash2 size={15} color={COLORS.danger} />
+                        <Trash2 size={15} color={colors.danger} />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -488,7 +492,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
                       <TextInput
                         style={styles.itemNoteInput}
                         placeholder="Add prep note (e.g. Less spicy, No onion)..."
-                        placeholderTextColor={COLORS.slate}
+                        placeholderTextColor={colors.textSecondary}
                         value={cartItem.notes || ''}
                         onChangeText={(txt) => handleItemNoteChange(idx, txt)}
                       />
@@ -498,7 +502,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                           style={styles.clearItemNoteBtn}
                         >
-                          <X size={12} color={COLORS.danger} />
+                          <X size={12} color={colors.danger} />
                         </TouchableOpacity>
                       )}
                     </View>
@@ -519,11 +523,11 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
 
         {/* Quick Search */}
         <View style={styles.searchBar}>
-          <Search size={14} color={COLORS.slate} />
+          <Search size={14} color={colors.textSecondary} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search menu to add..."
-            placeholderTextColor={COLORS.slate}
+            placeholderTextColor={colors.textSecondary}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
@@ -548,7 +552,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
                 onPress={() => handleAddDish(dish)}
                 style={styles.addDishBtn}
               >
-                <Plus size={13} color={COLORS.forest} strokeWidth={2.4} />
+                <Plus size={13} color={colors.primaryAccentText} strokeWidth={2.4} />
                 <Text style={styles.addDishBtnText}>Add</Text>
               </TouchableOpacity>
             </View>
@@ -593,7 +597,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
           <TextInput
             style={styles.orderNoteTextInput}
             placeholder="Special preparation instructions, allergy requests, packing instructions..."
-            placeholderTextColor={COLORS.slate}
+            placeholderTextColor={colors.textSecondary}
             multiline
             numberOfLines={2}
             value={orderNotes}
@@ -605,7 +609,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
               style={styles.clearOrderNoteBtn}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <X size={14} color={COLORS.slate} />
+              <X size={14} color={colors.textSecondary} />
             </TouchableOpacity>
           )}
         </View>
@@ -619,7 +623,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
             onPress={() => handleSave(false)}
             style={styles.saveChangesOnlyBtn}
           >
-            <CheckCircle2 size={16} color={COLORS.forest} strokeWidth={2.4} />
+            <CheckCircle2 size={16} color={colors.primaryAccentText} strokeWidth={2.4} />
             <Text style={styles.saveChangesOnlyBtnText} numberOfLines={1}>
               Save Changes
             </Text>
@@ -630,7 +634,7 @@ const EditOrderModalContent: React.FC<EditOrderModalContentProps> = ({
             onPress={() => handleSave(true)}
             style={styles.saveAndPrintKotBtn}
           >
-            <Printer size={16} color={COLORS.white} strokeWidth={2.4} />
+            <Printer size={16} color={colors.onPrimary} strokeWidth={2.4} />
             <Text style={styles.saveAndPrintKotBtnText} numberOfLines={1}>
               Save &amp; Print KOT
             </Text>
@@ -649,6 +653,8 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
   onCancelOrder,
   onRequestRefund,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { isTablet } = useResponsiveLayout();
   if (!order || !visible) return null;
 
@@ -678,7 +684,7 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   keyboardAvoider: {
     flex: 1,
   },
@@ -688,7 +694,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: COLORS.overlay,
+    backgroundColor: colors.overlay,
     justifyContent: 'flex-end',
   },
   tabletBackdrop: {
@@ -696,9 +702,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sheetContainer: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
     maxHeight: '92%',
     overflow: 'hidden',
     shadowColor: '#000',
@@ -714,7 +722,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.xl,
     paddingVertical: SPACING.md,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: colors.border,
   },
   headerTitleRow: {
     flexDirection: 'row',
@@ -726,8 +734,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FDECEB',
-    borderColor: COLORS.danger,
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
     borderWidth: 1,
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -738,18 +746,18 @@ const styles = StyleSheet.create({
   cancelOrderHeaderBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.danger,
+    color: colors.danger,
   },
   headerTitle: {
     fontSize: 18,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.heavy,
   },
   closeButton: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.chipBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -765,60 +773,60 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
     letterSpacing: 0.8,
   },
   activeTotalText: {
     fontSize: 12,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.heavy,
   },
   hintText: {
     fontSize: 10.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   emptyItemsBox: {
     padding: SPACING.lg,
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 12,
     alignItems: 'center',
     marginVertical: SPACING.sm,
   },
   emptyItemsText: {
     fontSize: 12,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
     textAlign: 'center',
   },
   modalAddonDivider: {
-    backgroundColor: COLORS.amberTint,
+    backgroundColor: colors.warningBg,
     borderRadius: 6,
     paddingVertical: 3,
     paddingHorizontal: 8,
     alignSelf: 'center',
     marginVertical: 4,
     borderWidth: 1,
-    borderColor: 'rgba(217, 119, 6, 0.25)',
+    borderColor: colors.amberBorder,
   },
   modalAddonDividerText: {
     fontSize: 9.5,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
     letterSpacing: 0.4,
   },
   ticketItemRow: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 12,
     padding: 10,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   ticketItemRowCancelled: {
     opacity: 0.45,
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
   },
   ticketItemMainRow: {
     flexDirection: 'row',
@@ -836,7 +844,7 @@ const styles = StyleSheet.create({
   },
   ticketItemName: {
     fontSize: 13.5,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   ticketItemBadgeRow: {
@@ -848,53 +856,53 @@ const styles = StyleSheet.create({
   },
   textLineThrough: {
     textDecorationLine: 'line-through',
-    color: COLORS.slate,
+    color: colors.textSecondary,
   },
   servedBadge: {
     fontSize: 10,
-    color: COLORS.success,
+    color: colors.success,
     ...FONTS.semibold,
   },
   addedAtBadge: {
     fontSize: 10,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
   },
   cancelledBadge: {
     fontSize: 10,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.bold,
   },
   itemNoteToggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 6,
   },
   itemNoteToggleBtnActive: {
-    backgroundColor: COLORS.sage,
-    borderColor: COLORS.forest,
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
   },
   itemNoteToggleText: {
     fontSize: 9.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.bold,
   },
   itemNoteToggleTextActive: {
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
   },
   itemNoteInputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.inputBg,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingHorizontal: 8,
     marginTop: 6,
     height: 34,
@@ -902,7 +910,7 @@ const styles = StyleSheet.create({
   itemNoteInput: {
     flex: 1,
     fontSize: 11.5,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.medium,
     paddingVertical: 0,
   },
@@ -916,7 +924,7 @@ const styles = StyleSheet.create({
   },
   ticketItemPrice: {
     fontSize: 13,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
     minWidth: 44,
     textAlign: 'right',
@@ -924,7 +932,7 @@ const styles = StyleSheet.create({
   miniStepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
     borderRadius: 14,
     paddingHorizontal: 4,
     paddingVertical: 2,
@@ -935,7 +943,7 @@ const styles = StyleSheet.create({
   },
   stepperQtyText: {
     fontSize: 12,
-    color: COLORS.white,
+    color: colors.onPrimary,
     ...FONTS.heavy,
     minWidth: 14,
     textAlign: 'center',
@@ -948,16 +956,16 @@ const styles = StyleSheet.create({
   },
   addSectionDivider: {
     height: 1,
-    backgroundColor: COLORS.border,
+    backgroundColor: colors.border,
     marginVertical: SPACING.md,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingHorizontal: 10,
     height: 36,
     marginBottom: SPACING.sm,
@@ -965,16 +973,16 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     marginLeft: 6,
     ...FONTS.regular,
   },
   menuAddList: {
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 12,
     padding: SPACING.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     marginBottom: SPACING.sm,
   },
   menuAddRow: {
@@ -983,7 +991,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 7,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: colors.border,
   },
   menuAddLeft: {
     flexDirection: 'row',
@@ -996,28 +1004,28 @@ const styles = StyleSheet.create({
   },
   menuAddName: {
     fontSize: 13,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.semibold,
   },
   menuAddPrice: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   addDishBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   addDishBtnText: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   // Order-Level Notes Styles
@@ -1028,33 +1036,33 @@ const styles = StyleSheet.create({
     marginVertical: 6,
   },
   orderNoteChip: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   orderNoteChipSelected: {
-    backgroundColor: COLORS.amberTint,
-    borderColor: COLORS.amber,
+    backgroundColor: colors.warningBg,
+    borderColor: colors.amberBorder,
   },
   orderNoteChipText: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.semibold,
   },
   orderNoteChipTextSelected: {
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
   },
   orderNoteInputContainer: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.inputBg,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingHorizontal: 10,
     paddingVertical: 8,
     minHeight: 52,
@@ -1063,7 +1071,7 @@ const styles = StyleSheet.create({
   orderNoteTextInput: {
     flex: 1,
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.medium,
     paddingVertical: 0,
     textAlignVertical: 'top',
@@ -1077,8 +1085,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingBottom: Platform.OS === 'ios' ? 24 : 14,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    backgroundColor: COLORS.canvas,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
   },
   footerDualRow: {
     flexDirection: 'row',
@@ -1091,15 +1099,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1.5,
-    borderColor: COLORS.forest,
+    borderColor: colors.primary,
     borderRadius: 14,
     paddingHorizontal: 10,
   },
   saveChangesOnlyBtnText: {
     fontSize: 13,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   saveAndPrintKotBtn: {
@@ -1109,10 +1117,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
     borderRadius: 14,
     paddingHorizontal: 10,
-    shadowColor: COLORS.forest,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
@@ -1120,7 +1128,7 @@ const styles = StyleSheet.create({
   },
   saveAndPrintKotBtnText: {
     fontSize: 13,
-    color: COLORS.white,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
 });

@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Phone, Sparkles, X } from 'lucide-react-native';
 import { IndexedCustomer, formatTenDigitPhone } from '../utils/customerAutocomplete';
-import { COLORS, FONTS } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
+import { ThemeColors } from '../theme/colors';
+import { FONTS } from '../constants/theme';
 
 interface CustomerSuggestionsDropdownProps {
   suggestions: IndexedCustomer[];
@@ -15,20 +17,23 @@ export const CustomerSuggestionsDropdown: React.FC<CustomerSuggestionsDropdownPr
   onSelect,
   onDismiss,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   if (suggestions.length === 0) return null;
 
   return (
     <View style={styles.suggestionsBox}>
       <View style={styles.suggestionsHeader}>
         <View style={styles.suggestionsHeaderLeft}>
-          <Sparkles size={12} color="#11381E" />
+          <Sparkles size={12} color={colors.primaryAccentText} />
           <Text style={styles.suggestionsHeaderTitle}>RETURNING CUSTOMERS</Text>
         </View>
         <TouchableOpacity
           onPress={onDismiss}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
         >
-          <X size={13} color={COLORS.slate} />
+          <X size={13} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
 
@@ -65,7 +70,7 @@ export const CustomerSuggestionsDropdown: React.FC<CustomerSuggestionsDropdownPr
 
             {formattedPhone ? (
               <View style={styles.suggestionRight}>
-                <Phone size={11} color="#11381E" />
+                <Phone size={11} color={colors.primaryAccentText} />
                 <Text style={styles.suggestionPhone}>{formattedPhone}</Text>
               </View>
             ) : null}
@@ -76,104 +81,105 @@ export const CustomerSuggestionsDropdown: React.FC<CustomerSuggestionsDropdownPr
   );
 };
 
-const styles = StyleSheet.create({
-  suggestionsBox: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#11381E',
-    overflow: 'hidden',
-    marginBottom: 10,
-    shadowColor: '#11381E',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  suggestionsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    backgroundColor: '#EEF3EE',
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
-  },
-  suggestionsHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  suggestionsHeaderTitle: {
-    fontSize: 10,
-    color: '#11381E',
-    ...FONTS.heavy,
-    letterSpacing: 0.6,
-  },
-  suggestionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
-    gap: 8,
-  },
-  suggestionRowLast: {
-    borderBottomWidth: 0,
-  },
-  suggestionLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  suggestionAvatar: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#11381E',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  suggestionAvatarText: {
-    fontSize: 11,
-    color: '#FFFFFF',
-    ...FONTS.bold,
-  },
-  suggestionNameCol: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  suggestionName: {
-    fontSize: 13,
-    color: '#11381E',
-    ...FONTS.bold,
-    flexShrink: 1,
-  },
-  orderCountBadge: {
-    backgroundColor: '#EEF3EE',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  orderCountText: {
-    fontSize: 10,
-    color: '#11381E',
-    ...FONTS.bold,
-  },
-  suggestionRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  suggestionPhone: {
-    fontSize: 11.5,
-    color: COLORS.textSecondary,
-    ...FONTS.semibold,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    suggestionsBox: {
+      backgroundColor: colors.surfaceElevated,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: colors.primary,
+      overflow: 'hidden',
+      marginBottom: 10,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.08,
+      shadowRadius: 6,
+      elevation: 4,
+    },
+    suggestionsHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      backgroundColor: colors.primarySoft,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    suggestionsHeaderLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    suggestionsHeaderTitle: {
+      fontSize: 10,
+      color: colors.primaryAccentText,
+      ...FONTS.heavy,
+      letterSpacing: 0.6,
+    },
+    suggestionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      gap: 8,
+    },
+    suggestionRowLast: {
+      borderBottomWidth: 0,
+    },
+    suggestionLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    suggestionAvatar: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    suggestionAvatarText: {
+      fontSize: 11,
+      color: colors.onPrimary,
+      ...FONTS.bold,
+    },
+    suggestionNameCol: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    suggestionName: {
+      fontSize: 13,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+      flexShrink: 1,
+    },
+    orderCountBadge: {
+      backgroundColor: colors.primarySoft,
+      borderRadius: 6,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+    },
+    orderCountText: {
+      fontSize: 10,
+      color: colors.primaryAccentText,
+      ...FONTS.bold,
+    },
+    suggestionRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    suggestionPhone: {
+      fontSize: 11.5,
+      color: colors.textSecondary,
+      ...FONTS.semibold,
+    },
+  });

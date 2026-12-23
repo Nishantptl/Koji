@@ -27,7 +27,9 @@ import {
   formatDateYYYYMMDD,
   getItemsSoldSummary,
 } from '../services/storage';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
+import { ThemeColors } from '../theme/colors';
+import { FONTS, SPACING } from '../constants/theme';
 
 interface DishTallyViewProps {
   orders: Order[];
@@ -80,6 +82,8 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
   onChangeSelectedDateKey,
 }) => {
   const { isTablet } = useResponsiveLayout();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
@@ -184,7 +188,7 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
           accessibilityLabel="Previous day"
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
         >
-          <ChevronLeft size={20} color="#11381E" strokeWidth={2.5} />
+          <ChevronLeft size={20} color={colors.primaryAccentText} strokeWidth={2.5} />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -198,11 +202,11 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
           style={styles.dateCenterTrigger}
           accessibilityLabel="Open recorded dates picker"
         >
-          <CalendarIcon size={15} color="#11381E" strokeWidth={2.3} />
+          <CalendarIcon size={15} color={colors.primaryAccentText} strokeWidth={2.3} />
           <Text style={styles.dateCenterLabel} numberOfLines={1}>
             {selectedDateLabel}
           </Text>
-          <ChevronDown size={14} color="#11381E" strokeWidth={2.4} />
+          <ChevronDown size={14} color={colors.primaryAccentText} strokeWidth={2.4} />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -218,7 +222,7 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
         >
           <ChevronRight
             size={20}
-            color={isTodaySelected ? COLORS.slate : '#11381E'}
+            color={isTodaySelected ? colors.textSecondary : colors.primaryAccentText}
             strokeWidth={2.5}
           />
         </TouchableOpacity>
@@ -239,11 +243,11 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
 
       {/* 3. Search Bar */}
       <View style={styles.searchBar}>
-        <Search size={16} color={COLORS.natural} />
+        <Search size={16} color={colors.textSecondary} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search dishes..."
-          placeholderTextColor={COLORS.textMuted}
+          placeholderTextColor={colors.textSecondary}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -252,7 +256,7 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
             onPress={() => setSearchQuery('')}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <X size={14} color={COLORS.slate} />
+            <X size={14} color={colors.textSecondary} />
           </TouchableOpacity>
         )}
       </View>
@@ -261,7 +265,7 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
       {dishesForSelectedDate.length === 0 ? (
         <View style={styles.emptyCard}>
           <View style={styles.emptyIconCircle}>
-            <UtensilsCrossed size={22} color="#11381E" strokeWidth={2.1} />
+            <UtensilsCrossed size={22} color={colors.primaryAccentText} strokeWidth={2.1} />
           </View>
           <Text style={styles.emptyTitle}>No dishes sold on this date</Text>
           <Text style={styles.emptySubtitle}>
@@ -325,7 +329,7 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
               >
                 <View style={styles.modalHeader}>
                   <View style={styles.modalTitleRow}>
-                    <CalendarIcon size={18} color="#11381E" strokeWidth={2.3} />
+                    <CalendarIcon size={18} color={colors.primaryAccentText} strokeWidth={2.3} />
                     <Text style={styles.modalTitle}>Shift Dates</Text>
                   </View>
 
@@ -354,7 +358,7 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
                       style={styles.modalCloseBtn}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     >
-                      <X size={16} color={COLORS.slate} strokeWidth={2.4} />
+                      <X size={16} color={colors.textSecondary} strokeWidth={2.4} />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -405,7 +409,7 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
 
                           {isSelected && (
                             <View style={styles.selectedCheckCircle}>
-                              <Check size={13} color={COLORS.white} strokeWidth={2.8} />
+                              <Check size={13} color={colors.onPrimary} strokeWidth={2.8} />
                             </View>
                           )}
                         </TouchableOpacity>
@@ -422,355 +426,356 @@ export const DishTallyView: React.FC<DishTallyViewProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    paddingTop: SPACING.xs,
-    gap: SPACING.md,
-  },
-  tabletConstrained: {
-    maxWidth: 960,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  dateSwitcherCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(140, 158, 145, 0.35)',
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    shadowColor: '#11381E',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 5,
-    elevation: 2,
-  },
-  dateArrowBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: '#EEF3EE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dateArrowBtnDisabled: {
-    opacity: 0.45,
-  },
-  dateCenterTrigger: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  dateCenterLabel: {
-    fontSize: 14.5,
-    color: '#11381E',
-    ...FONTS.heavy,
-  },
-  summaryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(140, 158, 145, 0.3)',
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    shadowColor: '#11381E',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  summaryStatCol: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  summaryStatLabel: {
-    fontSize: 11,
-    color: COLORS.slate,
-    ...FONTS.semibold,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  summaryStatValue: {
-    fontSize: 17,
-    color: '#11381E',
-    ...FONTS.heavy,
-  },
-  summaryDivider: {
-    width: 1,
-    height: 30,
-    backgroundColor: COLORS.borderLight,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    paddingHorizontal: SPACING.md,
-    height: 44,
-    gap: SPACING.sm,
-    borderWidth: 1,
-    borderColor: 'rgba(140, 158, 145, 0.3)',
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#11381E',
-    ...FONTS.medium,
-    paddingVertical: 0,
-  },
-  tableCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(140, 158, 145, 0.3)',
-    shadowColor: '#11381E',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 5,
-    elevation: 2,
-  },
-  tableHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#11381E',
-    paddingVertical: 12,
-    paddingHorizontal: SPACING.md,
-  },
-  colDishHeader: {
-    flex: 1,
-    fontSize: 11.5,
-    color: COLORS.white,
-    ...FONTS.bold,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  colQtyHeader: {
-    width: 68,
-    fontSize: 11.5,
-    color: COLORS.white,
-    ...FONTS.bold,
-    textAlign: 'right',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  tableRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 11,
-    paddingHorizontal: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
-    backgroundColor: '#FFFFFF',
-    gap: 12,
-  },
-  tableRowAlt: {
-    backgroundColor: '#FAFBF8',
-  },
-  tableRowLast: {
-    borderBottomWidth: 0,
-  },
-  colDishName: {
-    flex: 1,
-    fontSize: 14,
-    color: '#11381E',
-    ...FONTS.bold,
-  },
-  colQtyCell: {
-    width: 68,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-  },
-  qtyBadge: {
-    backgroundColor: '#EEF3EE',
-    borderRadius: 8,
-    paddingHorizontal: 11,
-    paddingVertical: 4,
-    minWidth: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qtyBadgeText: {
-    fontSize: 13.5,
-    color: '#11381E',
-    ...FONTS.heavy,
-  },
-  emptyCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(140, 158, 145, 0.3)',
-    paddingVertical: SPACING.xxl,
-    paddingHorizontal: SPACING.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  emptyIconCircle: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: '#EEF3EE',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  emptyTitle: {
-    fontSize: 14.5,
-    color: '#11381E',
-    ...FONTS.bold,
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    fontSize: 12,
-    color: COLORS.slate,
-    ...FONTS.medium,
-    textAlign: 'center',
-    maxWidth: 320,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: COLORS.overlay,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-  },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 16,
-    maxHeight: '78%',
-    shadowColor: '#11381E',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 14,
-    elevation: 10,
-  },
-  modalCardTablet: {
-    width: '90%',
-    maxWidth: 460,
-  },
-  modalCardPhone: {
-    width: '94%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-    gap: 8,
-  },
-  modalTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  modalTitle: {
-    fontSize: 16.5,
-    color: '#11381E',
-    ...FONTS.heavy,
-  },
-  modalHeaderActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  jumpTodayPill: {
-    backgroundColor: '#11381E',
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  jumpTodayPillActive: {
-    backgroundColor: '#EEF3EE',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  jumpTodayText: {
-    fontSize: 11.5,
-    color: '#FFFFFF',
-    ...FONTS.bold,
-  },
-  jumpTodayTextActive: {
-    color: '#11381E',
-  },
-  modalCloseBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#EEF3EE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  datesScroll: {
-    maxHeight: 380,
-  },
-  datesScrollContent: {
-    gap: 8,
-    paddingBottom: 4,
-  },
-  noDatesBox: {
-    paddingVertical: SPACING.xl,
-    alignItems: 'center',
-  },
-  noDatesText: {
-    fontSize: 13,
-    color: COLORS.slate,
-    ...FONTS.medium,
-  },
-  dateOptionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    backgroundColor: '#FFFFFF',
-  },
-  dateOptionRowSelected: {
-    borderColor: '#11381E',
-    borderWidth: 1.5,
-    backgroundColor: '#EEF3EE',
-  },
-  dateOptionLeft: {
-    gap: 2,
-    flex: 1,
-  },
-  dateOptionTitle: {
-    fontSize: 14,
-    color: '#11381E',
-    ...FONTS.bold,
-  },
-  dateOptionTitleSelected: {
-    ...FONTS.heavy,
-  },
-  dateOptionSub: {
-    fontSize: 12,
-    color: COLORS.slate,
-    ...FONTS.medium,
-  },
-  selectedCheckCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#11381E',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      paddingTop: SPACING.xs,
+      gap: SPACING.md,
+    },
+    tabletConstrained: {
+      maxWidth: 960,
+      width: '100%',
+      alignSelf: 'center',
+    },
+    dateSwitcherCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 8,
+      paddingVertical: 8,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.05,
+      shadowRadius: 5,
+      elevation: 2,
+    },
+    dateArrowBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 11,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    dateArrowBtnDisabled: {
+      opacity: 0.45,
+    },
+    dateCenterTrigger: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 7,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    dateCenterLabel: {
+      fontSize: 14.5,
+      color: colors.textPrimary,
+      ...FONTS.heavy,
+    },
+    summaryCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 12,
+      paddingHorizontal: 10,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.04,
+      shadowRadius: 4,
+      elevation: 1,
+    },
+    summaryStatCol: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 2,
+    },
+    summaryStatLabel: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      ...FONTS.semibold,
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    summaryStatValue: {
+      fontSize: 17,
+      color: colors.textPrimary,
+      ...FONTS.heavy,
+    },
+    summaryDivider: {
+      width: 1,
+      height: 30,
+      backgroundColor: colors.border,
+    },
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.inputBg,
+      borderRadius: 14,
+      paddingHorizontal: SPACING.md,
+      height: 44,
+      gap: SPACING.sm,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      color: colors.textPrimary,
+      ...FONTS.medium,
+      paddingVertical: 0,
+    },
+    tableCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: colors.border,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.05,
+      shadowRadius: 5,
+      elevation: 2,
+    },
+    tableHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.primary,
+      paddingVertical: 12,
+      paddingHorizontal: SPACING.md,
+    },
+    colDishHeader: {
+      flex: 1,
+      fontSize: 11.5,
+      color: colors.onPrimary,
+      ...FONTS.bold,
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    colQtyHeader: {
+      width: 68,
+      fontSize: 11.5,
+      color: colors.onPrimary,
+      ...FONTS.bold,
+      textAlign: 'right',
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    tableRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 11,
+      paddingHorizontal: SPACING.md,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      backgroundColor: colors.surface,
+      gap: 12,
+    },
+    tableRowAlt: {
+      backgroundColor: colors.mutedSurface,
+    },
+    tableRowLast: {
+      borderBottomWidth: 0,
+    },
+    colDishName: {
+      flex: 1,
+      fontSize: 14,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+    },
+    colQtyCell: {
+      width: 68,
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+    },
+    qtyBadge: {
+      backgroundColor: colors.primarySoft,
+      borderRadius: 8,
+      paddingHorizontal: 11,
+      paddingVertical: 4,
+      minWidth: 38,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    qtyBadgeText: {
+      fontSize: 13.5,
+      color: colors.primaryAccentText,
+      ...FONTS.heavy,
+    },
+    emptyCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: SPACING.xxl,
+      paddingHorizontal: SPACING.lg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+    },
+    emptyIconCircle: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 4,
+    },
+    emptyTitle: {
+      fontSize: 14.5,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+      textAlign: 'center',
+    },
+    emptySubtitle: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      ...FONTS.medium,
+      textAlign: 'center',
+      maxWidth: 320,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 16,
+    },
+    modalCard: {
+      backgroundColor: colors.surfaceElevated,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+      maxHeight: '78%',
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.16,
+      shadowRadius: 14,
+      elevation: 10,
+    },
+    modalCardTablet: {
+      width: '90%',
+      maxWidth: 460,
+    },
+    modalCardPhone: {
+      width: '94%',
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 12,
+      gap: 8,
+    },
+    modalTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    modalTitle: {
+      fontSize: 16.5,
+      color: colors.textPrimary,
+      ...FONTS.heavy,
+    },
+    modalHeaderActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    jumpTodayPill: {
+      backgroundColor: colors.primary,
+      paddingHorizontal: 11,
+      paddingVertical: 6,
+      borderRadius: 999,
+    },
+    jumpTodayPillActive: {
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    jumpTodayText: {
+      fontSize: 11.5,
+      color: colors.onPrimary,
+      ...FONTS.bold,
+    },
+    jumpTodayTextActive: {
+      color: colors.primaryAccentText,
+    },
+    modalCloseBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    datesScroll: {
+      maxHeight: 380,
+    },
+    datesScrollContent: {
+      gap: 8,
+      paddingBottom: 4,
+    },
+    noDatesBox: {
+      paddingVertical: SPACING.xl,
+      alignItems: 'center',
+    },
+    noDatesText: {
+      fontSize: 13,
+      color: colors.textSecondary,
+      ...FONTS.medium,
+    },
+    dateOptionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    dateOptionRowSelected: {
+      borderColor: colors.primary,
+      borderWidth: 1.5,
+      backgroundColor: colors.primarySoft,
+    },
+    dateOptionLeft: {
+      gap: 2,
+      flex: 1,
+    },
+    dateOptionTitle: {
+      fontSize: 14,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+    },
+    dateOptionTitleSelected: {
+      ...FONTS.heavy,
+    },
+    dateOptionSub: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      ...FONTS.medium,
+    },
+    selectedCheckCircle: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  });

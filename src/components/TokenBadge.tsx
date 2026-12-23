@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, StyleProp, ViewStyle, TextStyle } from 'react-native';
-import { COLORS, FONTS } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
+import { FONTS } from '../constants/theme';
 
 interface TokenBadgeProps {
   token: string;
@@ -17,31 +18,33 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({
   style,
   textStyle,
 }) => {
+  const { colors: themeColors } = useTheme();
+
   const getColors = () => {
     switch (variant) {
       case 'organic':
         return {
-          bg: COLORS.forest,
-          text: COLORS.white,
-          border: COLORS.forest,
+          bg: themeColors.primary,
+          text: themeColors.onPrimary,
+          border: themeColors.primary,
         };
       case 'subtle':
         return {
-          bg: COLORS.sage,
-          text: COLORS.forest,
-          border: COLORS.border,
+          bg: themeColors.chipBg,
+          text: themeColors.primaryAccentText,
+          border: themeColors.border,
         };
       case 'apricot':
       default:
         return {
-          bg: COLORS.amberTint,
-          text: COLORS.amber,
-          border: COLORS.amber,
+          bg: themeColors.warningBg,
+          text: themeColors.warningText,
+          border: themeColors.amberBorder,
         };
     }
   };
 
-  const colors = getColors();
+  const badgeColors = getColors();
 
   const getDimensions = () => {
     switch (size) {
@@ -77,8 +80,8 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({
       style={[
         styles.badge,
         {
-          backgroundColor: colors.bg,
-          borderColor: colors.border,
+          backgroundColor: badgeColors.bg,
+          borderColor: badgeColors.border,
           paddingHorizontal: dim.paddingHorizontal,
           paddingVertical: dim.paddingVertical,
           borderRadius: dim.borderRadius,
@@ -90,7 +93,7 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({
         style={[
           styles.text,
           {
-            color: colors.text,
+            color: badgeColors.text,
             fontSize: dim.fontSize,
           },
           textStyle,

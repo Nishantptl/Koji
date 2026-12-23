@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -29,7 +29,8 @@ import {
   getOrderAmountPaid,
   isOrderFullyPaid,
 } from '../services/storage';
-import { COLORS } from '../theme/colors';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 import { FONTS } from '../constants/theme';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 
@@ -58,6 +59,8 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
   onCancelItem,
   style,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { isTablet } = useResponsiveLayout();
   const isToday = isOrderFromToday(order.timestamp);
   const timeStr = formatTime(order.timestamp);
@@ -162,7 +165,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
             hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
             accessibilityLabel="Print order KOT or receipt"
           >
-            <Printer size={11} color={COLORS.slate} strokeWidth={2.2} />
+            <Printer size={11} color={colors.textSecondary} strokeWidth={2.2} />
             <Text style={styles.printCardBtnText}>Print</Text>
           </TouchableOpacity>
 
@@ -185,7 +188,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
             <View style={[styles.actionBtnEdit, isTablet && styles.tabletActionBtn, styles.actionBtnDisabled]}>
               <Edit3
                 size={12}
-                color={COLORS.slate}
+                color={colors.textSecondary}
                 strokeWidth={2.2}
               />
               <Text
@@ -206,7 +209,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
             >
               <Edit3
                 size={12}
-                color={COLORS.forest}
+                color={colors.primaryAccentText}
                 strokeWidth={2.2}
               />
               <Text
@@ -223,7 +226,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
           {/* Center: Warm Amber (Pending) or Mint Green (Paid) or Soft Red (Refunded) */}
           {isRefunded ? (
             <View style={[styles.actionBtnPayment, isTablet && styles.tabletActionBtn, styles.paymentPillRefunded]}>
-              <RotateCcw size={12} color={COLORS.danger} strokeWidth={2.4} />
+              <RotateCcw size={12} color={colors.danger} strokeWidth={2.4} />
               <Text
                 style={[styles.actionBtnPaymentText, isTablet && styles.tabletActionBtnText, styles.paymentPillTextRefunded]}
                 numberOfLines={1}
@@ -252,11 +255,11 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
               hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
             >
               {!isPaid ? (
-                <CreditCard size={12} color={COLORS.amber} strokeWidth={2.2} />
+                <CreditCard size={12} color={colors.warningText} strokeWidth={2.2} />
               ) : (
                 <Check
                   size={12}
-                  color={COLORS.forest}
+                  color={colors.primaryAccentText}
                   strokeWidth={2.6}
                 />
               )}
@@ -280,7 +283,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
           {/* Right: Solid Amber [ Mark Done ] / Soft Mint [ Done Time ] / Muted Red [ CANCELLED ] */}
           {isCancelled ? (
             <View style={[styles.actionBtnCancelledBadge, isTablet && styles.tabletActionBtn]}>
-              <Ban size={12} color={COLORS.danger} strokeWidth={2.4} />
+              <Ban size={12} color={colors.danger} strokeWidth={2.4} />
               <Text
                 style={[styles.actionBtnCancelledText, isTablet && styles.tabletActionBtnText]}
                 numberOfLines={1}
@@ -297,7 +300,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
               style={[styles.actionBtnDoneAmber, isTablet && styles.tabletActionBtn]}
               hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
             >
-              <Check size={13} color={COLORS.amber} strokeWidth={2.8} />
+              <Check size={13} color={colors.warningText} strokeWidth={2.8} />
               <Text
                 style={[styles.actionBtnDoneAmberText, isTablet && styles.tabletActionBtnText]}
                 numberOfLines={1}
@@ -311,7 +314,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
             <View style={[styles.actionBtnCompletedBadge, isTablet && styles.tabletActionBtn]}>
               <Check
                 size={12}
-                color={COLORS.forest}
+                color={colors.primaryAccentText}
                 strokeWidth={2.6}
               />
               <Text
@@ -366,7 +369,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
             </Text>
           </TouchableOpacity>
 
-          {/* Right: Outlined Green-Bordered Pill [ 💬 Notify Ready ] */}
+          {/* Right: Outlined Green-Bordered Pill [ 💬 WhatsApp ] */}
           {order.customerPhone ? (
             <TouchableOpacity
               activeOpacity={0.75}
@@ -376,19 +379,25 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
                 order.notified && styles.notifyOrderPillNotified,
               ]}
               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              accessibilityLabel="Send complete order ready alert via WhatsApp"
+              accessibilityLabel="Open WhatsApp options for this order"
             >
+              <MessageCircle
+                size={11}
+                color={order.notified ? colors.success : colors.primaryAccentText}
+                strokeWidth={2.4}
+              />
+              <Text
+                style={
+                  order.notified
+                    ? styles.notifyOrderPillTextNotified
+                    : styles.notifyOrderPillText
+                }
+              >
+                WhatsApp
+              </Text>
               {order.notified ? (
-                <>
-                  <Check size={11} color={COLORS.success} strokeWidth={2.8} />
-                  <Text style={styles.notifyOrderPillTextNotified}>Notified</Text>
-                </>
-              ) : (
-                <>
-                  <MessageCircle size={11} color={COLORS.forest} strokeWidth={2.4} />
-                  <Text style={styles.notifyOrderPillText}>Notify Ready</Text>
-                </>
-              )}
+                <Check size={10} color={colors.success} strokeWidth={2.8} />
+              ) : null}
             </TouchableOpacity>
           ) : null}
         </View>
@@ -484,7 +493,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
                         >
                           <Check
                             size={10}
-                            color={isItemDone ? COLORS.success : COLORS.slate}
+                            color={isItemDone ? colors.success : colors.textSecondary}
                             strokeWidth={2.8}
                           />
                           <Text
@@ -505,7 +514,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
                             style={styles.itemCancelActionBtn}
                             hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                           >
-                            <X size={10} color={COLORS.danger} strokeWidth={2.8} />
+                            <X size={10} color={colors.danger} strokeWidth={2.8} />
                             <Text style={styles.itemCancelActionText}>Cancel</Text>
                           </TouchableOpacity>
                         )}
@@ -526,7 +535,7 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
                       >
                         <MessageCircle
                           size={12}
-                          color={cartItem.notified ? COLORS.success : COLORS.forest}
+                          color={cartItem.notified ? colors.success : colors.primaryAccentText}
                           strokeWidth={2.4}
                         />
                       </TouchableOpacity>
@@ -551,15 +560,15 @@ export const OrderTicketCard: React.FC<OrderTicketCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   orderCard: {
-    backgroundColor: COLORS.white, // Crisp white card background
+    backgroundColor: colors.surface,
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: COLORS.border, // Subtle sage border
+    borderColor: colors.border,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -567,8 +576,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   orderCardActive: {
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
   // 1. Header Row
   cardHeader: {
@@ -577,7 +586,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.sage,
+    borderBottomColor: colors.chipBg,
   },
   cardHeaderLeft: {
     flexDirection: 'row',
@@ -585,9 +594,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   tokenPill: {
-    backgroundColor: COLORS.amberTint,
+    backgroundColor: colors.warningBg,
     borderWidth: 1.2,
-    borderColor: COLORS.amber,
+    borderColor: colors.amberBorder,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -596,7 +605,7 @@ const styles = StyleSheet.create({
   },
   tokenPillText: {
     fontSize: 16,
-    color: COLORS.amber, // Warm amber
+    color: colors.warningText,
     ...FONTS.heavy,
     letterSpacing: 0.4,
   },
@@ -613,7 +622,7 @@ const styles = StyleSheet.create({
   },
   timeText: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
     lineHeight: 13,
     textAlign: 'center',
@@ -626,20 +635,20 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   orderTypeDineIn: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.border,
+    backgroundColor: colors.successBg,
+    borderColor: colors.border,
   },
   orderTypeParcel: {
-    backgroundColor: COLORS.amberTint,
-    borderColor: COLORS.amber,
+    backgroundColor: colors.warningBg,
+    borderColor: colors.amberBorder,
   },
   orderTypeCar: {
-    backgroundColor: COLORS.sage,
-    borderColor: COLORS.border,
+    backgroundColor: colors.chipBg,
+    borderColor: colors.border,
   },
   orderTypeQuickDrink: {
-    backgroundColor: '#E6F4FA',
-    borderColor: '#99D5F0',
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.border,
   },
   orderTypePillText: {
     fontSize: 10.5,
@@ -648,20 +657,20 @@ const styles = StyleSheet.create({
     lineHeight: 12,
   },
   orderTypeDineInText: {
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
   },
   orderTypeParcelText: {
-    color: COLORS.amber,
+    color: colors.warningText,
   },
   orderTypeCarText: {
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
   },
   orderTypeQuickDrinkText: {
-    color: '#0A6C8C',
+    color: colors.primaryAccentText,
   },
   dateText: {
     fontSize: 10,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.regular,
   },
   printCardBtn: {
@@ -669,16 +678,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingHorizontal: 8,
     paddingVertical: 4.5,
     borderRadius: 8,
   },
   printCardBtnText: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.bold,
   },
   cardHeaderRight: {
@@ -692,12 +701,12 @@ const styles = StyleSheet.create({
   },
   amountText: {
     fontSize: 20,
-    color: COLORS.forest, // Bold total in deep forest green
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
   },
   amountSubDueText: {
     fontSize: 10,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
     marginTop: -2,
   },
@@ -727,23 +736,23 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 6,
     height: 38,
-    backgroundColor: COLORS.successTint,
+    backgroundColor: colors.successBg,
     borderWidth: 1.2,
-    borderColor: COLORS.success,
+    borderColor: colors.success,
     borderRadius: 12,
   },
   actionBtnEditText: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   actionBtnDisabled: {
-    backgroundColor: '#F0F3F1',
-    borderColor: '#DDE3DF',
+    backgroundColor: colors.mutedSurface,
+    borderColor: colors.border,
     opacity: 0.6,
   },
   actionBtnTextDisabled: {
-    color: COLORS.slate,
+    color: colors.textSecondary,
   },
   actionBtnPayment: {
     flex: 1,
@@ -757,29 +766,29 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   paymentPillPending: {
-    backgroundColor: COLORS.amberTint,
-    borderColor: COLORS.amber,
+    backgroundColor: colors.warningBg,
+    borderColor: colors.amberBorder,
   },
   paymentPillCompleted: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   paymentPillRefunded: {
-    backgroundColor: '#FFF0ED',
-    borderColor: '#E57373',
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
   },
   actionBtnPaymentText: {
     fontSize: 12,
     ...FONTS.bold,
   },
   paymentPillTextPending: {
-    color: COLORS.amber,
+    color: colors.warningText,
   },
   paymentPillTextCompleted: {
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
   },
   paymentPillTextRefunded: {
-    color: COLORS.danger,
+    color: colors.danger,
   },
   actionBtnCancelledBadge: {
     flex: 1,
@@ -789,14 +798,14 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 6,
     height: 38,
-    backgroundColor: COLORS.dangerTint,
-    borderColor: COLORS.danger,
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
     borderWidth: 1.2,
     borderRadius: 12,
   },
   actionBtnCancelledText: {
     fontSize: 12,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.bold,
   },
   actionBtnDoneAmber: {
@@ -807,14 +816,14 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 6,
     height: 38,
-    backgroundColor: COLORS.amberTint,
-    borderColor: COLORS.amber,
+    backgroundColor: colors.warningBg,
+    borderColor: colors.amberBorder,
     borderWidth: 1.2,
     borderRadius: 12,
   },
   actionBtnDoneAmberText: {
     fontSize: 12,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
   },
   actionBtnCompletedBadge: {
@@ -825,14 +834,14 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 6,
     height: 38,
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
     borderWidth: 1.2,
     borderRadius: 12,
   },
   actionBtnCompletedText: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   // 3. Customer Info Strip
@@ -840,9 +849,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.canvas, // Soft Sage Container
+    backgroundColor: colors.mutedSurface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -862,16 +871,16 @@ const styles = StyleSheet.create({
   },
   customerText: {
     fontSize: 14.5,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.heavy,
   },
   customerBullet: {
     fontSize: 14,
-    color: COLORS.slate,
+    color: colors.textSecondary,
   },
   customerPhoneText: {
     fontSize: 14,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   notifyOrderPill: {
@@ -879,25 +888,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderWidth: 1.2,
-    borderColor: COLORS.success,
+    borderColor: colors.success,
     paddingHorizontal: 10,
     height: 26,
     borderRadius: 14,
   },
   notifyOrderPillNotified: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   notifyOrderPillText: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   notifyOrderPillTextNotified: {
     fontSize: 11,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   // 4. Itemized Dish Rows
@@ -911,8 +920,8 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   addonPill: {
-    backgroundColor: COLORS.sage,
-    borderColor: COLORS.border,
+    backgroundColor: colors.chipBg,
+    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: 14,
     paddingHorizontal: 14,
@@ -920,7 +929,7 @@ const styles = StyleSheet.create({
   },
   addonPillText: {
     fontSize: 10,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.bold,
     letterSpacing: 0.5,
   },
@@ -942,7 +951,7 @@ const styles = StyleSheet.create({
   },
   multiplierText: {
     fontSize: 12,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.semibold,
   },
   itemNameAndNoteCol: {
@@ -951,18 +960,18 @@ const styles = StyleSheet.create({
   },
   itemNameText: {
     fontSize: 12.5,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.semibold,
   },
   itemNoteSubText: {
     fontSize: 10,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.semibold,
     marginTop: 1,
   },
   textLineThrough: {
     textDecorationLine: 'line-through',
-    color: COLORS.slate,
+    color: colors.textSecondary,
   },
   itemRightActions: {
     flexShrink: 0,
@@ -981,23 +990,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    backgroundColor: COLORS.white, // Neutral white
-    borderColor: COLORS.border,
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.border,
     borderWidth: 1,
     paddingHorizontal: 6,
     borderRadius: 6,
   },
   itemProgressText: {
     fontSize: 10.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.semibold,
   },
   itemDoneBadge: {
-    backgroundColor: COLORS.successTint, // Mint green highlight
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   itemDoneBadgeText: {
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   itemCancelActionBtn: {
@@ -1006,15 +1015,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    backgroundColor: COLORS.dangerTint, // Soft red-tinted
-    borderColor: COLORS.danger,
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
     borderWidth: 1,
     paddingHorizontal: 6,
     borderRadius: 6,
   },
   itemCancelActionText: {
     fontSize: 10,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.bold,
   },
   itemCancelledBadge: {
@@ -1022,47 +1031,47 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.dangerTint,
-    borderColor: COLORS.danger,
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
     borderWidth: 1,
     paddingHorizontal: 6,
     borderRadius: 6,
   },
   itemCancelledBadgeText: {
     fontSize: 10,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.bold,
   },
   itemWhatsappBtn: {
     width: 24,
     height: 24,
     borderRadius: 6,
-    backgroundColor: COLORS.successTint,
+    backgroundColor: colors.successBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   itemWhatsappBtnNotified: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   // 5. Bottom Kitchen Note Banner
   notesCallout: {
-    backgroundColor: COLORS.amberTint, // Warm cream
+    backgroundColor: colors.warningBg,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 7,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: COLORS.amber, // Amber-bordered
+    borderColor: colors.amberBorder,
     flexDirection: 'row',
     alignItems: 'center',
   },
   notesText: {
     fontSize: 11.5,
-    color: COLORS.amber, // Warm brown/amber
+    color: colors.warningText,
     ...FONTS.semibold,
     flex: 1,
   },

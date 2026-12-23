@@ -34,7 +34,9 @@ import {
   getUpiConfig,
   getTodayShiftDrinkItemCounts,
 } from '../services/storage';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { FONTS, SPACING } from '../constants/theme';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 
 interface QuickDrinksModalProps {
@@ -48,6 +50,8 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
   onClose,
   onSaleCompleted,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { isTablet, modalMaxWidth } = useResponsiveLayout();
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [upiConfig, setUpiConfig] = useState<UpiConfig>({
@@ -365,7 +369,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
             <View style={styles.header}>
               <View style={styles.headerTitleRow}>
                 <View style={styles.headerIconCircle}>
-                  <CupSoda size={18} color={COLORS.forest} strokeWidth={2.4} />
+                  <CupSoda size={18} color={colors.primaryAccentText} strokeWidth={2.4} />
                 </View>
                 <View style={styles.headerTitleStack}>
                   <Text style={styles.headerTitle}>Quick Drinks Express</Text>
@@ -380,7 +384,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                 style={styles.closeButton}
                 accessibilityLabel="Close quick drinks modal"
               >
-                <X size={20} color={COLORS.forest} />
+                <X size={20} color={colors.primaryAccentText} />
               </TouchableOpacity>
             </View>
 
@@ -432,7 +436,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                           ) : (
                             <CupSoda
                               size={16}
-                              color={isCoke ? '#DC2626' : COLORS.forest}
+                              color={isCoke ? colors.danger : colors.primaryAccentText}
                               strokeWidth={2.4}
                             />
                           )}
@@ -479,7 +483,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                         >
                           <Minus
                             size={14}
-                            color={qty <= 0 ? COLORS.slate : COLORS.forest}
+                            color={qty <= 0 ? colors.textSecondary : colors.primaryAccentText}
                             strokeWidth={2.6}
                           />
                         </TouchableOpacity>
@@ -493,7 +497,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                           accessibilityLabel={`Increase ${drink.name} quantity`}
                         >
-                          <Plus size={14} color={COLORS.forest} strokeWidth={2.6} />
+                          <Plus size={14} color={colors.primaryAccentText} strokeWidth={2.6} />
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -533,21 +537,21 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                         {method === 'Cash' && (
                           <Banknote
                             size={14}
-                            color={isSelected ? COLORS.white : COLORS.forest}
+                            color={isSelected ? colors.onPrimary : colors.primaryAccentText}
                             strokeWidth={2.4}
                           />
                         )}
                         {method === 'UPI' && (
                           <QrIcon
                             size={14}
-                            color={isSelected ? COLORS.white : COLORS.forest}
+                            color={isSelected ? colors.onPrimary : colors.primaryAccentText}
                             strokeWidth={2.4}
                           />
                         )}
                         {method === 'Split' && (
                           <Layers
                             size={14}
-                            color={isSelected ? COLORS.white : COLORS.forest}
+                            color={isSelected ? colors.onPrimary : colors.primaryAccentText}
                             strokeWidth={2.4}
                           />
                         )}
@@ -560,7 +564,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                           {method}
                         </Text>
                         {isSelected && (
-                          <Check size={13} color={COLORS.white} strokeWidth={2.8} />
+                          <Check size={13} color={colors.onPrimary} strokeWidth={2.8} />
                         )}
                       </TouchableOpacity>
                     );
@@ -570,7 +574,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                 {/* Cash Details */}
                 {paymentMethod === 'Cash' && totalAmount > 0 && (
                   <View style={styles.cashNoticeBox}>
-                    <Banknote size={17} color="#15803D" strokeWidth={2.2} />
+                    <Banknote size={17} color={colors.success} strokeWidth={2.2} />
                     <Text style={styles.cashNoticeText}>
                       Collect ₹{totalAmount} in cash from customer.
                     </Text>
@@ -586,8 +590,8 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                           <QRCode
                             value={upiUri}
                             size={130}
-                            color={COLORS.forest}
-                            backgroundColor={COLORS.white}
+                            color="#11381E"
+                            backgroundColor="#FFFFFF"
                           />
                         </View>
                         <Text style={styles.qrMerchantText}>
@@ -599,7 +603,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                       </View>
                     ) : (
                       <View style={styles.upiWarningBox}>
-                        <AlertCircle size={15} color={COLORS.amber} />
+                        <AlertCircle size={15} color={colors.warningText} />
                         <Text style={styles.upiWarningText}>
                           UPI ID not configured in Admin Hub. Order will still record as Paid via UPI.
                         </Text>
@@ -624,7 +628,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                           <TextInput
                             style={styles.splitInputField}
                             placeholder="0"
-                            placeholderTextColor={COLORS.slate}
+                            placeholderTextColor={colors.textSecondary}
                             value={splitUpiInput}
                             onChangeText={handleSplitUpiChange}
                             keyboardType="numeric"
@@ -645,7 +649,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                           <TextInput
                             style={styles.splitInputField}
                             placeholder="0"
-                            placeholderTextColor={COLORS.slate}
+                            placeholderTextColor={colors.textSecondary}
                             value={splitCashInput}
                             onChangeText={handleSplitCashChange}
                             keyboardType="numeric"
@@ -657,7 +661,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
 
                     {isSplitInvalid && (
                       <View style={styles.splitErrorBanner}>
-                        <AlertCircle size={13} color={COLORS.danger} />
+                        <AlertCircle size={13} color={colors.danger} />
                         <Text style={styles.splitErrorBannerText}>
                           {splitTotal > totalAmount
                             ? `Total split (₹${splitTotal}) exceeds bill (₹${totalAmount}) by ₹${splitTotal - totalAmount}`
@@ -672,8 +676,8 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                           <QRCode
                             value={splitUpiUri}
                             size={110}
-                            color={COLORS.forest}
-                            backgroundColor={COLORS.white}
+                            color="#11381E"
+                            backgroundColor="#FFFFFF"
                           />
                         </View>
                         <Text style={styles.qrMerchantText}>
@@ -707,7 +711,7 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
                     styles.completeBtnDisabled,
                 ]}
               >
-                <CheckCircle2 size={19} color={COLORS.white} strokeWidth={2.4} />
+                <CheckCircle2 size={19} color={colors.onPrimary} strokeWidth={2.4} />
                 <Text style={styles.completeBtnText}>
                   {isSubmitting
                     ? 'Recording Sale...'
@@ -724,10 +728,10 @@ export const QuickDrinksModal: React.FC<QuickDrinksModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: COLORS.overlay,
+    backgroundColor: colors.overlay,
     justifyContent: 'flex-end',
   },
   backdropDismissArea: {
@@ -751,9 +755,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sheetContainer: {
-    backgroundColor: COLORS.ivory,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
     maxHeight: '100%',
     flexShrink: 1,
     shadowColor: '#000',
@@ -771,7 +777,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: COLORS.border,
+    backgroundColor: colors.border,
   },
   header: {
     flexDirection: 'row',
@@ -781,7 +787,7 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
+    borderBottomColor: colors.border,
   },
   headerTitleRow: {
     flexDirection: 'row',
@@ -793,32 +799,32 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: colors.successBg,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: colors.success,
   },
   headerTitleStack: {
     flex: 1,
   },
   headerTitle: {
     fontSize: 16,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   headerSubtitle: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.regular,
     marginTop: 1,
   },
   closeButton: {
     padding: 6,
     borderRadius: 20,
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.chipBg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
   },
   scrollContent: {
     maxHeight: 520,
@@ -836,9 +842,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 12,
     paddingVertical: 7,
     paddingHorizontal: 12,
@@ -846,15 +852,15 @@ const styles = StyleSheet.create({
   },
   drinkCardActiveWater: {
     borderColor: '#38BDF8',
-    backgroundColor: '#F0F9FF',
+    backgroundColor: colors.primarySoft,
   },
   drinkCardActiveCoke: {
-    borderColor: '#F87171',
-    backgroundColor: '#FEF2F2',
+    borderColor: colors.danger,
+    backgroundColor: colors.dangerBg,
   },
   drinkCardActiveNeutral: {
-    borderColor: '#86EFAC',
-    backgroundColor: '#F0FDF4',
+    borderColor: colors.success,
+    backgroundColor: colors.successBg,
   },
   drinkCardLeft: {
     flexDirection: 'row',
@@ -866,7 +872,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#E0F2FE',
+    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -874,7 +880,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: colors.dangerBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -882,7 +888,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: colors.successBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -896,43 +902,43 @@ const styles = StyleSheet.create({
   drinkName: {
     fontSize: 14,
     ...FONTS.bold,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     flexShrink: 1,
   },
   soldBadge: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.chipBg,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: colors.border,
     marginLeft: 6,
   },
   soldBadgeActive: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   soldBadgeText: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   soldBadgeTextActive: {
-    color: '#065F46',
+    color: colors.primaryAccentText,
   },
   drinkPrice: {
     fontSize: 11.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
     marginTop: 1,
   },
   stepperGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     padding: 2,
     gap: 2,
     height: 32,
@@ -941,24 +947,24 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 7,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepperBtnPlus: {
-    backgroundColor: '#DCFCE7',
-    borderColor: '#86EFAC',
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   stepperBtnDisabled: {
     opacity: 0.35,
-    backgroundColor: COLORS.canvas,
+    backgroundColor: colors.mutedSurface,
   },
   stepperCountText: {
     fontSize: 15,
     ...FONTS.heavy,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     minWidth: 24,
     textAlign: 'center',
   },
@@ -966,30 +972,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 11,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     marginBottom: 6,
     marginTop: 2,
   },
   totalLabel: {
     fontSize: 10,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.heavy,
     letterSpacing: 0.5,
   },
   totalSubtext: {
     fontSize: 10.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.regular,
   },
   totalAmountText: {
     fontSize: 19,
     ...FONTS.heavy,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
   },
   paymentSectionBox: {
     marginTop: 2,
@@ -997,7 +1003,7 @@ const styles = StyleSheet.create({
   },
   paymentSectionLabel: {
     fontSize: 10,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.heavy,
     letterSpacing: 0.5,
     marginBottom: 1,
@@ -1013,49 +1019,49 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 9,
     paddingVertical: 6,
   },
   paymentPillActive: {
-    backgroundColor: COLORS.forest,
-    borderColor: COLORS.forest,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   paymentPillText: {
     fontSize: 12,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.bold,
   },
   paymentPillTextActive: {
-    color: COLORS.white,
+    color: colors.onPrimary,
   },
   cashNoticeBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: colors.successBg,
     paddingVertical: 7,
     paddingHorizontal: 10,
     borderRadius: 9,
     borderWidth: 1,
-    borderColor: '#86EFAC',
+    borderColor: colors.success,
     marginTop: 3,
   },
   cashNoticeText: {
     fontSize: 11.5,
     ...FONTS.bold,
-    color: '#166534',
+    color: colors.primaryAccentText,
     flex: 1,
   },
   upiQrBox: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 11,
     paddingVertical: 7,
     paddingHorizontal: 10,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     alignItems: 'center',
     marginTop: 3,
   },
@@ -1064,22 +1070,22 @@ const styles = StyleSheet.create({
   },
   qrCodeWrapper: {
     padding: 5,
-    backgroundColor: COLORS.white,
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   qrMerchantText: {
     fontSize: 12,
     ...FONTS.bold,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     marginTop: 3,
   },
   qrSubText: {
     fontSize: 10,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     marginTop: 1,
     textAlign: 'center',
   },
@@ -1087,15 +1093,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FFFBEB',
+    backgroundColor: colors.warningBg,
     padding: 8,
     borderRadius: 9,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: colors.amberBorder,
   },
   upiWarningText: {
     fontSize: 11,
-    color: '#92400E',
+    color: colors.warningText,
     flex: 1,
   },
   splitSection: {
@@ -1112,33 +1118,33 @@ const styles = StyleSheet.create({
   splitInputLabel: {
     fontSize: 10,
     ...FONTS.bold,
-    color: COLORS.slate,
+    color: colors.textSecondary,
   },
   splitInputBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
     borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 9,
     paddingHorizontal: 8,
     height: 36,
   },
   splitInputBoxError: {
-    borderColor: COLORS.danger,
-    backgroundColor: '#FEF2F2',
+    borderColor: colors.danger,
+    backgroundColor: colors.dangerBg,
   },
   splitInputPrefix: {
     fontSize: 12,
     ...FONTS.bold,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     marginRight: 3,
   },
   splitInputField: {
     flex: 1,
     fontSize: 13,
     ...FONTS.bold,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     height: '100%',
     paddingVertical: 0,
   },
@@ -1146,15 +1152,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.dangerBg,
     padding: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: colors.danger,
   },
   splitErrorBannerText: {
     fontSize: 10.5,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.medium,
     flex: 1,
   },
@@ -1162,25 +1168,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
     paddingVertical: 8,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
-    backgroundColor: COLORS.ivory,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
   },
   completeBtn: {
     height: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
     borderRadius: 11,
     gap: 8,
   },
   completeBtnDisabled: {
     opacity: 0.45,
-    backgroundColor: COLORS.slate,
+    backgroundColor: colors.textSecondary,
   },
   completeBtnText: {
     fontSize: 14.5,
     ...FONTS.bold,
-    color: COLORS.white,
+    color: colors.onPrimary,
   },
 });

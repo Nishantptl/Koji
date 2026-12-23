@@ -26,7 +26,9 @@ import {
   getOrderKotBatches,
   markKotBatchAsPrinted,
 } from '../services/storage';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
+import { ThemeColors } from '../theme/colors';
+import { FONTS, SPACING } from '../constants/theme';
 
 interface PrintOrderModalProps {
   visible: boolean;
@@ -87,6 +89,8 @@ const PrintOrderModalContent: React.FC<PrintOrderModalContentProps> = ({
   onClose,
   onOrderUpdated,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const batches = useMemo(() => getOrderKotBatches(order), [order]);
 
   const [step, setStep] = useState<PrintStep>('type_select');
@@ -222,7 +226,7 @@ const PrintOrderModalContent: React.FC<PrintOrderModalContentProps> = ({
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   style={styles.closeBtn}
                 >
-                  <X size={18} color="#11381E" />
+                  <X size={18} color={colors.primaryAccentText} />
                 </TouchableOpacity>
               </View>
 
@@ -239,7 +243,7 @@ const PrintOrderModalContent: React.FC<PrintOrderModalContentProps> = ({
                     ]}
                   >
                     <View style={styles.optionIconContainer}>
-                      <Printer size={22} color="#11381E" strokeWidth={2.2} />
+                      <Printer size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                     </View>
                     <View style={styles.optionTextGroup}>
                       <View style={styles.optionTitleRow}>
@@ -267,7 +271,7 @@ const PrintOrderModalContent: React.FC<PrintOrderModalContentProps> = ({
                     style={[styles.optionCard, isPrinting && styles.cardDisabled]}
                   >
                     <View style={styles.optionIconContainer}>
-                      <Receipt size={22} color="#11381E" strokeWidth={2.2} />
+                      <Receipt size={22} color={colors.primaryAccentText} strokeWidth={2.2} />
                     </View>
                     <View style={styles.optionTextGroup}>
                       <Text style={styles.optionTitle}>Customer Bill</Text>
@@ -285,7 +289,7 @@ const PrintOrderModalContent: React.FC<PrintOrderModalContentProps> = ({
                     onPress={() => setStep('type_select')}
                     style={styles.backLinkRow}
                   >
-                    <ArrowLeft size={14} color="#11381E" strokeWidth={2.4} />
+                    <ArrowLeft size={14} color={colors.primaryAccentText} strokeWidth={2.4} />
                     <Text style={styles.backLinkText}>Back</Text>
                   </TouchableOpacity>
 
@@ -370,7 +374,7 @@ const PrintOrderModalContent: React.FC<PrintOrderModalContentProps> = ({
                   {/* Selected Batch Station Preview */}
                   <View style={styles.stationsBanner}>
                     <View style={styles.stationsBannerHeader}>
-                      <Layers size={13} color="#11381E" />
+                      <Layers size={13} color={colors.primaryAccentText} />
                       <Text style={styles.stationsBannerTitle}>
                         STATION SLIPS ({stations.length})
                       </Text>
@@ -401,7 +405,7 @@ const PrintOrderModalContent: React.FC<PrintOrderModalContentProps> = ({
                       (stations.length === 0 || isPrinting) && styles.cardDisabled,
                     ]}
                   >
-                    <Printer size={17} color="#FFFFFF" strokeWidth={2.4} />
+                    <Printer size={17} color={colors.onPrimary} strokeWidth={2.4} />
                     <Text style={styles.primaryPrintBtnText}>
                       {isPrinting ? 'Printing...' : 'Print Selected KOT'}
                     </Text>
@@ -416,242 +420,243 @@ const PrintOrderModalContent: React.FC<PrintOrderModalContentProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: COLORS.overlay,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: SPACING.lg,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 410,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderColor: '#11381E',
-    padding: SPACING.lg,
-    shadowColor: '#11381E',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 14,
-    elevation: 8,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    marginBottom: SPACING.md,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  headerTextWrap: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 15,
-    color: '#11381E',
-    ...FONTS.bold,
-  },
-  headerSubtitle: {
-    fontSize: 11,
-    color: COLORS.slate,
-    ...FONTS.medium,
-  },
-  closeBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: COLORS.sage,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  optionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    backgroundColor: '#FFFFFF',
-    marginBottom: 10,
-    gap: 12,
-  },
-  cardDisabled: {
-    opacity: 0.5,
-  },
-  optionIconContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#EEF3EE',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  optionTextGroup: {
-    flex: 1,
-  },
-  optionTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 2,
-  },
-  optionTitle: {
-    fontSize: 14.5,
-    color: '#11381E',
-    ...FONTS.bold,
-  },
-  optionSubtitle: {
-    fontSize: 11,
-    color: COLORS.slate,
-    ...FONTS.regular,
-  },
-  unprintedPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.amberTint,
-    borderWidth: 1,
-    borderColor: '#F59E0B',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-  },
-  unprintedPillText: {
-    fontSize: 9.5,
-    color: '#B45309',
-    ...FONTS.bold,
-  },
-  unprintedDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#D97706',
-  },
-  unprintedDotOnDark: {
-    backgroundColor: '#FBBF24',
-  },
-  backLinkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 4,
-    marginBottom: 10,
-    paddingVertical: 2,
-  },
-  backLinkText: {
-    fontSize: 12,
-    color: '#11381E',
-    ...FONTS.bold,
-  },
-  chipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: SPACING.md,
-  },
-  batchChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-  },
-  batchChipSelected: {
-    backgroundColor: '#11381E',
-    borderColor: '#11381E',
-  },
-  batchChipMainRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  batchChipText: {
-    fontSize: 12,
-    color: '#11381E',
-    ...FONTS.bold,
-  },
-  batchChipTextSelected: {
-    color: '#FFFFFF',
-  },
-  batchUnprintedSub: {
-    fontSize: 9.5,
-    color: '#B45309',
-    ...FONTS.semibold,
-    marginTop: 2,
-  },
-  batchUnprintedSubSelected: {
-    color: '#FDE68A',
-  },
-  stationsBanner: {
-    backgroundColor: COLORS.sage,
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  stationsBannerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginBottom: 6,
-  },
-  stationsBannerTitle: {
-    fontSize: 10,
-    color: '#11381E',
-    ...FONTS.heavy,
-    letterSpacing: 0.5,
-  },
-  stationPillsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  stationPill: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#11381E',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  stationPillText: {
-    fontSize: 10.5,
-    color: '#11381E',
-    ...FONTS.bold,
-  },
-  noStationsText: {
-    fontSize: 11,
-    color: COLORS.slate,
-    fontStyle: 'italic',
-  },
-  primaryPrintBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#11381E',
-    borderRadius: 14,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-  },
-  primaryPrintBtnText: {
-    fontSize: 14,
-    color: '#FFFFFF',
-    ...FONTS.bold,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: SPACING.lg,
+    },
+    card: {
+      width: '100%',
+      maxWidth: 410,
+      backgroundColor: colors.surfaceElevated,
+      borderRadius: 22,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      padding: SPACING.lg,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.2,
+      shadowRadius: 14,
+      elevation: 8,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingBottom: SPACING.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      marginBottom: SPACING.md,
+    },
+    headerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      flex: 1,
+    },
+    headerTextWrap: {
+      flex: 1,
+    },
+    headerTitle: {
+      fontSize: 15,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+    },
+    headerSubtitle: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      ...FONTS.medium,
+    },
+    closeBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.chipBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    optionCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 14,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      marginBottom: 10,
+      gap: 12,
+    },
+    cardDisabled: {
+      opacity: 0.5,
+    },
+    optionIconContainer: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    optionTextGroup: {
+      flex: 1,
+    },
+    optionTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 2,
+    },
+    optionTitle: {
+      fontSize: 14.5,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+    },
+    optionSubtitle: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      ...FONTS.regular,
+    },
+    unprintedPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: colors.warningBg,
+      borderWidth: 1,
+      borderColor: colors.amberBorder,
+      borderRadius: 6,
+      paddingHorizontal: 6,
+      paddingVertical: 1.5,
+    },
+    unprintedPillText: {
+      fontSize: 9.5,
+      color: colors.warningText,
+      ...FONTS.bold,
+    },
+    unprintedDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 3.5,
+      backgroundColor: colors.warning,
+    },
+    unprintedDotOnDark: {
+      backgroundColor: colors.warning,
+    },
+    backLinkRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 4,
+      marginBottom: 10,
+      paddingVertical: 2,
+    },
+    backLinkText: {
+      fontSize: 12,
+      color: colors.primaryAccentText,
+      ...FONTS.bold,
+    },
+    chipsWrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginBottom: SPACING.md,
+    },
+    batchChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 10,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+    },
+    batchChipSelected: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    batchChipMainRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    batchChipText: {
+      fontSize: 12,
+      color: colors.primaryAccentText,
+      ...FONTS.bold,
+    },
+    batchChipTextSelected: {
+      color: colors.onPrimary,
+    },
+    batchUnprintedSub: {
+      fontSize: 9.5,
+      color: colors.warningText,
+      ...FONTS.semibold,
+      marginTop: 2,
+    },
+    batchUnprintedSubSelected: {
+      color: colors.warningBg,
+    },
+    stationsBanner: {
+      backgroundColor: colors.chipBg,
+      borderRadius: 12,
+      padding: 10,
+      marginBottom: SPACING.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    stationsBannerHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginBottom: 6,
+    },
+    stationsBannerTitle: {
+      fontSize: 10,
+      color: colors.primaryAccentText,
+      ...FONTS.heavy,
+      letterSpacing: 0.5,
+    },
+    stationPillsRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    stationPill: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+    },
+    stationPillText: {
+      fontSize: 10.5,
+      color: colors.primaryAccentText,
+      ...FONTS.bold,
+    },
+    noStationsText: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      fontStyle: 'italic',
+    },
+    primaryPrintBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      backgroundColor: colors.primary,
+      borderRadius: 14,
+      paddingVertical: 13,
+      paddingHorizontal: 16,
+    },
+    primaryPrintBtnText: {
+      fontSize: 14,
+      color: colors.onPrimary,
+      ...FONTS.bold,
+    },
+  });

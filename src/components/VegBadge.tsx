@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { COLORS } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
+import { ThemeColors } from '../theme/colors';
 
 interface VegBadgeProps {
   isVeg: boolean;
@@ -8,7 +9,9 @@ interface VegBadgeProps {
 }
 
 export const VegBadge: React.FC<VegBadgeProps> = ({ isVeg, size = 16 }) => {
-  const color = isVeg ? COLORS.success : COLORS.danger;
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const color = isVeg ? colors.success : colors.danger;
   const innerSize = Math.max(size * 0.45, 6);
 
   return (
@@ -37,14 +40,15 @@ export const VegBadge: React.FC<VegBadgeProps> = ({ isVeg, size = 16 }) => {
   );
 };
 
-const styles = StyleSheet.create({
-  square: {
-    borderWidth: 1.5,
-    borderRadius: 3,
-    backgroundColor: COLORS.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  circle: {},
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    square: {
+      borderWidth: 1.5,
+      borderRadius: 3,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    circle: {},
+  });
 

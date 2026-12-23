@@ -27,6 +27,7 @@ import { OrderTicketCard } from '../components/OrderTicketCard';
 import { EditOrderModal } from '../components/EditOrderModal';
 import { PaymentModal } from '../components/PaymentModal';
 import { PrintOrderModal } from '../components/PrintOrderModal';
+import { WhatsAppActionModal } from '../components/WhatsAppActionModal';
 import { RefundModal } from '../components/RefundModal';
 import { KojiConfirmModal, KojiConfirmModalProps } from '../components/KojiConfirmModal';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
@@ -38,6 +39,7 @@ import {
   sendDishReadyNotification,
   sendOrderReadyNotification,
   sendAddonReadyNotification,
+  sendWhatsAppBill,
 } from '../services/whatsappService';
 import {
   getOrders,
@@ -63,7 +65,9 @@ import {
   getOrderAmountPaid,
   recalculateOrderTotal,
 } from '../services/storage';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
+import { ThemeColors } from '../theme/colors';
+import { FONTS, SPACING } from '../constants/theme';
 
 type TimelineFilter = 'active' | 'all' | 'unpaid';
 
@@ -82,8 +86,11 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
   useKeepAwake();
 
   const { isTablet } = useResponsiveLayout();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [whatsAppOrder, setWhatsAppOrder] = useState<Order | null>(null);
   const [metrics, setMetrics] = useState<DailyMetrics>({
     totalOrders: 0,
     totalRevenue: 0,
@@ -881,7 +888,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
           }
         }}
         onMarkDone={() => handleMarkOrderDone(item)}
-        onNotifyOrderReady={(ord) => handleNotifyOrderReady(ord)}
+        onNotifyOrderReady={(ord) => setWhatsAppOrder(ord)}
         onNotifyDishReady={(ord, cartItem, idx) =>
           handleNotifyDishReady(ord, cartItem, idx)
         }
@@ -904,7 +911,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
               style={styles.clearHistoryButton}
               accessibilityLabel="Reset shift orders"
             >
-              <Trash2 size={16} color={COLORS.danger} />
+              <Trash2 size={16} color={colors.danger} />
             </TouchableOpacity>
           ) : undefined
         }
@@ -929,9 +936,9 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
 
           <View style={styles.metricsChevronBtn}>
             {isShiftStatsExpanded ? (
-              <ChevronUp size={18} color={COLORS.slate} strokeWidth={2.4} />
+              <ChevronUp size={18} color={colors.textSecondary} strokeWidth={2.4} />
             ) : (
-              <ChevronDown size={18} color={COLORS.slate} strokeWidth={2.4} />
+              <ChevronDown size={18} color={colors.textSecondary} strokeWidth={2.4} />
             )}
           </View>
         </TouchableOpacity>
@@ -948,7 +955,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
 
               <View style={styles.metricItem}>
                 <Text style={styles.metricLabel}>In Kitchen</Text>
-                <Text style={[styles.metricNumber, { color: COLORS.apricot }]}>
+                <Text style={[styles.metricNumber, { color: colors.warningText }]}>
                   {metrics.activeOrders}
                 </Text>
               </View>
@@ -1111,11 +1118,11 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
       {todayOrders.length > 0 && (
         <View style={[styles.searchContainer, isTablet && styles.tabletConstrainedContainer]}>
           <View style={styles.searchBar}>
-            <Search size={16} color={COLORS.natural} />
+            <Search size={16} color={colors.textSecondary} />
             <TextInput
               style={styles.searchInput}
               placeholder="Search by token (#01), name, or dish..."
-              placeholderTextColor={COLORS.natural}
+              placeholderTextColor={colors.textSecondary}
               value={searchQuery}
               onChangeText={setSearchQuery}
               clearButtonMode="while-editing"
@@ -1136,8 +1143,8 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={handleRefresh}
-            tintColor={COLORS.organic}
-            colors={[COLORS.organic, COLORS.apricot]}
+            tintColor={colors.primaryAccentText}
+            colors={[colors.primary, colors.warning]}
           />
         }
         contentContainerStyle={[
@@ -1149,7 +1156,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <View style={styles.emptyIconCircle}>
-              <Receipt size={36} color={COLORS.natural} />
+              <Receipt size={36} color={colors.textSecondary} />
             </View>
             <Text style={styles.emptyTitle}>
               {searchQuery
@@ -1188,7 +1195,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
                 onPress={onNavigateToPOS}
                 style={styles.emptyActionButton}
               >
-                <Sparkles size={16} color={COLORS.ivory} />
+                <Sparkles size={16} color={colors.onPrimary} />
                 <Text style={styles.emptyActionButtonText}>Take First Order</Text>
               </TouchableOpacity>
             )}
@@ -1240,6 +1247,19 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
         onOrderUpdated={(updatedOrders) => {
           setOrders(updatedOrders);
           onOrdersChanged?.();
+        }}
+      />
+
+      {/* WhatsApp Action Modal (Send Bill vs. Order Pickup Message) */}
+      <WhatsAppActionModal
+        visible={!!whatsAppOrder}
+        order={whatsAppOrder}
+        onClose={() => setWhatsAppOrder(null)}
+        onSendBill={(ord) => {
+          void sendWhatsAppBill(ord);
+        }}
+        onSendPickupMessage={(ord) => {
+          void handleNotifyOrderReady(ord);
         }}
       />
 
@@ -1304,234 +1324,235 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.ivory,
-  },
-  metricsCard: {
-    backgroundColor: COLORS.cardBg,
-    marginHorizontal: SPACING.lg,
-    marginTop: SPACING.xs,
-    marginBottom: SPACING.sm,
-    borderRadius: 16,
-    padding: SPACING.md,
-    borderWidth: 1.5,
-    borderColor: COLORS.borderLight,
-    shadowColor: COLORS.organic,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 5,
-    elevation: 3,
-  },
-  metricsHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.sm,
-    paddingHorizontal: 2,
-  },
-  metricsHeaderRowCollapsed: {
-    marginBottom: 0,
-  },
-  metricsHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  metricsChevronBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: COLORS.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  metricsShiftTitle: {
-    fontSize: 15,
-    color: COLORS.organic,
-    ...FONTS.bold,
-  },
-  metricsDateText: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    ...FONTS.medium,
-  },
-  clearHistoryButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    backgroundColor: COLORS.dangerBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  metricsValuesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 12,
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-  },
-  metricItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  metricDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: COLORS.borderLight,
-  },
-  metricLabel: {
-    fontSize: 11,
-    color: COLORS.textSecondary,
-    ...FONTS.medium,
-    marginBottom: 2,
-  },
-  metricNumber: {
-    fontSize: 18,
-    color: COLORS.organic,
-    ...FONTS.heavy,
-  },
-  metricNumberHighlight: {
-    fontSize: 18,
-    color: COLORS.organic,
-    ...FONTS.heavy,
-  },
-  metricsHorizontalDivider: {
-    height: 1,
-    backgroundColor: COLORS.borderLight,
-    marginVertical: SPACING.sm,
-  },
-  metricsCollectedRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  metricsCollectedPill: {
-    flex: 1,
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    gap: 3,
-  },
-  metricsCollectedLabel: {
-    fontSize: 11,
-    color: COLORS.textSecondary,
-    ...FONTS.semibold,
-    letterSpacing: 0.3,
-  },
-  metricsCollectedValue: {
-    fontSize: 13.5,
-    color: COLORS.organic,
-    ...FONTS.bold,
-  },
-  timelineTabsWrapper: {
-    flexDirection: 'row',
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: 6,
-    gap: 6,
-  },
-  timelineTab: {
-    flex: 1,
-    paddingVertical: 9,
-    paddingHorizontal: 4,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.white,
-    borderWidth: 1.5,
-    borderColor: COLORS.borderLight,
-  },
-  timelineTabActive: {
-    backgroundColor: COLORS.organic,
-    borderColor: COLORS.organic,
-    shadowColor: COLORS.organic,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  timelineTabUnpaidHighlight: {
-    backgroundColor: COLORS.amberTint,
-    borderColor: COLORS.amber,
-  },
-  timelineTabUnpaidActive: {
-    backgroundColor: COLORS.amber,
-    borderColor: COLORS.amber,
-    shadowColor: COLORS.amber,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  timelineTabText: {
-    fontSize: 11.5,
-    color: COLORS.organic,
-    ...FONTS.semibold,
-  },
-  timelineTabTextActive: {
-    color: COLORS.ivory,
-    ...FONTS.bold,
-  },
-  timelineTabTextUnpaidHighlight: {
-    color: COLORS.amber,
-    ...FONTS.bold,
-  },
-  timelineTabTextUnpaidActive: {
-    color: COLORS.white,
-    ...FONTS.bold,
-  },
-  searchContainer: {
-    paddingHorizontal: SPACING.lg,
-    marginBottom: SPACING.sm,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.white,
-    borderRadius: 12,
-    borderWidth: 1.2,
-    borderColor: COLORS.borderLight,
-    paddingHorizontal: SPACING.md,
-    height: 40,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: COLORS.organic,
-    marginLeft: SPACING.sm,
-    ...FONTS.regular,
-  },
-  listContainer: {
-    paddingHorizontal: SPACING.lg,
-    paddingBottom: SPACING.xxxl,
-  },
-  listContainerEmpty: {
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    metricsCard: {
+      backgroundColor: colors.surface,
+      marginHorizontal: SPACING.lg,
+      marginTop: SPACING.xs,
+      marginBottom: SPACING.sm,
+      borderRadius: 16,
+      padding: SPACING.md,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.08,
+      shadowRadius: 5,
+      elevation: 3,
+    },
+    metricsHeaderRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: SPACING.sm,
+      paddingHorizontal: 2,
+    },
+    metricsHeaderRowCollapsed: {
+      marginBottom: 0,
+    },
+    metricsHeaderLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    metricsChevronBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.chipBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    metricsShiftTitle: {
+      fontSize: 15,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+    },
+    metricsDateText: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      ...FONTS.medium,
+    },
+    clearHistoryButton: {
+      width: 34,
+      height: 34,
+      borderRadius: 8,
+      backgroundColor: colors.dangerBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    metricsValuesRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.chipBg,
+      borderRadius: 12,
+      paddingVertical: SPACING.sm,
+      paddingHorizontal: SPACING.md,
+    },
+    metricItem: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    metricDivider: {
+      width: 1,
+      height: 32,
+      backgroundColor: colors.border,
+    },
+    metricLabel: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      ...FONTS.medium,
+      marginBottom: 2,
+    },
+    metricNumber: {
+      fontSize: 18,
+      color: colors.textPrimary,
+      ...FONTS.heavy,
+    },
+    metricNumberHighlight: {
+      fontSize: 18,
+      color: colors.textPrimary,
+      ...FONTS.heavy,
+    },
+    metricsHorizontalDivider: {
+      height: 1,
+      backgroundColor: colors.border,
+      marginVertical: SPACING.sm,
+    },
+    metricsCollectedRow: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    metricsCollectedPill: {
+      flex: 1,
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.chipBg,
+      borderRadius: 10,
+      paddingVertical: 8,
+      paddingHorizontal: 6,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 3,
+    },
+    metricsCollectedLabel: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      ...FONTS.semibold,
+      letterSpacing: 0.3,
+    },
+    metricsCollectedValue: {
+      fontSize: 13.5,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+    },
+    timelineTabsWrapper: {
+      flexDirection: 'row',
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: 6,
+      gap: 6,
+    },
+    timelineTab: {
+      flex: 1,
+      paddingVertical: 9,
+      paddingHorizontal: 4,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+    },
+    timelineTabActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.15,
+      shadowRadius: 3,
+      elevation: 2,
+    },
+    timelineTabUnpaidHighlight: {
+      backgroundColor: colors.warningBg,
+      borderColor: colors.warning,
+    },
+    timelineTabUnpaidActive: {
+      backgroundColor: colors.warning,
+      borderColor: colors.warning,
+      shadowColor: colors.warning,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.2,
+      shadowRadius: 3,
+      elevation: 2,
+    },
+    timelineTabText: {
+      fontSize: 11.5,
+      color: colors.primaryAccentText,
+      ...FONTS.semibold,
+    },
+    timelineTabTextActive: {
+      color: colors.onPrimary,
+      ...FONTS.bold,
+    },
+    timelineTabTextUnpaidHighlight: {
+      color: colors.warningText,
+      ...FONTS.bold,
+    },
+    timelineTabTextUnpaidActive: {
+      color: colors.onPrimary,
+      ...FONTS.bold,
+    },
+    searchContainer: {
+      paddingHorizontal: SPACING.lg,
+      marginBottom: SPACING.sm,
+    },
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.inputBg,
+      borderRadius: 12,
+      borderWidth: 1.2,
+      borderColor: colors.border,
+      paddingHorizontal: SPACING.md,
+      height: 40,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 13,
+      color: colors.textPrimary,
+      marginLeft: SPACING.sm,
+      ...FONTS.regular,
+    },
+    listContainer: {
+      paddingHorizontal: SPACING.lg,
+      paddingBottom: SPACING.xxxl,
+    },
+    listContainerEmpty: {
+      flexGrow: 1,
+      justifyContent: 'center',
+    },
   orderCard: {
-    backgroundColor: COLORS.cardBg,
+    backgroundColor: colors.surface,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 12,
     marginBottom: SPACING.md,
     borderWidth: 1.5,
-    borderColor: COLORS.borderLight,
-    shadowColor: COLORS.organic,
+    borderColor: colors.border,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 2,
   },
   orderCardActive: {
-    borderColor: COLORS.apricot,
-    backgroundColor: COLORS.white,
+    borderColor: colors.amberBorder,
+    backgroundColor: colors.surfaceElevated,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -1539,7 +1560,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: SPACING.sm,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
+    borderBottomColor: colors.border,
   },
   cardHeaderLeft: {
     flexDirection: 'row',
@@ -1556,12 +1577,12 @@ const styles = StyleSheet.create({
   },
   timeText: {
     fontSize: 13,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     ...FONTS.semibold,
   },
   dateText: {
     fontSize: 11,
-    color: COLORS.textMuted,
+    color: colors.textSecondary,
     ...FONTS.regular,
   },
   cardHeaderRight: {
@@ -1579,16 +1600,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.chipBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     paddingHorizontal: 10,
     height: 32,
     borderRadius: 8,
   },
   printCardBtnText: {
     fontSize: 11.5,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   amountCol: {
@@ -1597,19 +1618,19 @@ const styles = StyleSheet.create({
   },
   amountSubDueText: {
     fontSize: 10,
-    color: COLORS.amber,
+    color: colors.warningText,
     ...FONTS.bold,
     marginTop: -2,
   },
   amountText: {
     fontSize: 18,
-    color: COLORS.organic,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
   },
   statusBarRow: {
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
+    borderBottomColor: colors.border,
   },
   actionBarGroup: {
     flexDirection: 'row',
@@ -1625,14 +1646,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     paddingHorizontal: 8,
-    backgroundColor: COLORS.sage,
+    backgroundColor: colors.chipBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 8,
   },
   actionBtnEditText: {
     fontSize: 12,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.semibold,
   },
   actionBtnPayment: {
@@ -1651,25 +1672,25 @@ const styles = StyleSheet.create({
     ...FONTS.bold,
   },
   paymentPillCompleted: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   paymentPillPending: {
-    backgroundColor: COLORS.amberTint,
-    borderColor: COLORS.amber,
+    backgroundColor: colors.warningBg,
+    borderColor: colors.amberBorder,
   },
   paymentPillPartial: {
-    backgroundColor: COLORS.amberTint,
-    borderColor: COLORS.amber,
+    backgroundColor: colors.warningBg,
+    borderColor: colors.amberBorder,
   },
   paymentPillTextCompleted: {
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
   },
   paymentPillTextPending: {
-    color: COLORS.amber,
+    color: colors.warningText,
   },
   paymentPillTextPartial: {
-    color: COLORS.amber,
+    color: colors.warningText,
   },
   actionBtnDone: {
     height: 36,
@@ -1679,9 +1700,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     paddingHorizontal: 8,
-    backgroundColor: COLORS.organic,
+    backgroundColor: colors.primary,
     borderRadius: 8,
-    shadowColor: COLORS.organic,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.15,
     shadowRadius: 2,
@@ -1689,7 +1710,7 @@ const styles = StyleSheet.create({
   },
   actionBtnDoneText: {
     fontSize: 12,
-    color: COLORS.ivory,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   actionBtnCompletedBadge: {
@@ -1700,14 +1721,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     paddingHorizontal: 8,
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
     borderWidth: 1,
     borderRadius: 8,
   },
   actionBtnCompletedText: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   customerRow: {
@@ -1717,7 +1738,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
+    borderBottomColor: colors.border,
   },
   customerInfoGroup: {
     flexDirection: 'row',
@@ -1730,25 +1751,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: COLORS.success,
+    borderColor: colors.success,
     paddingHorizontal: 8,
     height: 24,
     borderRadius: 12,
   },
   notifyOrderPillNotified: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   notifyOrderPillText: {
     fontSize: 10.5,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   notifyOrderPillTextNotified: {
     fontSize: 10.5,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   customerDetail: {
@@ -1758,7 +1779,7 @@ const styles = StyleSheet.create({
   },
   customerDetailText: {
     fontSize: 12,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.medium,
   },
   itemsContainer: {
@@ -1774,11 +1795,11 @@ const styles = StyleSheet.create({
   addonDividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: COLORS.borderLight,
+    backgroundColor: colors.border,
   },
   addonPill: {
-    backgroundColor: COLORS.amberTint,
-    borderColor: COLORS.amber,
+    backgroundColor: colors.warningBg,
+    borderColor: colors.amberBorder,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 10,
@@ -1787,7 +1808,7 @@ const styles = StyleSheet.create({
   },
   addonPillText: {
     fontSize: 10,
-    color: COLORS.organic,
+    color: colors.warningText,
     ...FONTS.bold,
     letterSpacing: 0.3,
   },
@@ -1810,18 +1831,18 @@ const styles = StyleSheet.create({
   multiplierText: {
     width: 22,
     fontSize: 12.5,
-    color: COLORS.apricot,
+    color: colors.warningText,
     ...FONTS.heavy,
   },
   itemNameText: {
     flex: 1,
     fontSize: 12.5,
-    color: COLORS.organic,
+    color: colors.textPrimary,
     ...FONTS.medium,
   },
   textLineThrough: {
     textDecorationLine: 'line-through',
-    color: COLORS.textMuted,
+    color: colors.textSecondary,
   },
   itemRightActions: {
     flexShrink: 0,
@@ -1838,16 +1859,16 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 6,
-    backgroundColor: COLORS.successTint,
+    backgroundColor: colors.successBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   itemWhatsappBtnNotified: {
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
   },
   itemProgressBtn: {
     height: 24,
@@ -1855,8 +1876,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    backgroundColor: COLORS.white,
-    borderColor: COLORS.border,
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.border,
     borderWidth: 1,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -1864,7 +1885,7 @@ const styles = StyleSheet.create({
   },
   itemProgressText: {
     fontSize: 10.5,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   itemCancelActionBtn: {
@@ -1873,8 +1894,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    backgroundColor: COLORS.dangerTint,
-    borderColor: COLORS.danger,
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
     borderWidth: 1,
     paddingHorizontal: 5,
     paddingVertical: 2,
@@ -1882,7 +1903,7 @@ const styles = StyleSheet.create({
   },
   itemCancelActionText: {
     fontSize: 10,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.bold,
   },
   itemDoneBadge: {
@@ -1891,8 +1912,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    backgroundColor: COLORS.successTint,
-    borderColor: COLORS.success,
+    backgroundColor: colors.successBg,
+    borderColor: colors.success,
     borderWidth: 1,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -1900,7 +1921,7 @@ const styles = StyleSheet.create({
   },
   itemDoneBadgeText: {
     fontSize: 10.5,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   itemCancelledBadge: {
@@ -1908,8 +1929,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.dangerTint,
-    borderColor: COLORS.danger,
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.danger,
     borderWidth: 1,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -1917,19 +1938,19 @@ const styles = StyleSheet.create({
   },
   itemCancelledBadgeText: {
     fontSize: 10,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.bold,
   },
   notesCallout: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: COLORS.amberTint,
+    backgroundColor: colors.warningBg,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginTop: SPACING.sm,
     borderWidth: 1,
-    borderColor: COLORS.amber,
+    borderColor: colors.amberBorder,
   },
   noteIcon: {
     marginRight: 6,
@@ -1937,68 +1958,68 @@ const styles = StyleSheet.create({
   },
   notesText: {
     fontSize: 12,
-    color: COLORS.organic,
+    color: colors.warningText,
     ...FONTS.regular,
     flex: 1,
     fontStyle: 'italic',
   },
-  emptyState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: SPACING.xxxl,
-    paddingHorizontal: SPACING.xl,
-  },
-  emptyIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: COLORS.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: SPACING.md,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    color: COLORS.organic,
-    ...FONTS.bold,
-    marginBottom: SPACING.xs,
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    color: COLORS.textMuted,
-    ...FONTS.regular,
-    textAlign: 'center',
-    lineHeight: 18,
-    maxWidth: 280,
-  },
-  emptyActionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: COLORS.organic,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 12,
-    marginTop: SPACING.lg,
-  },
-  emptyActionButtonText: {
-    fontSize: 13,
-    color: COLORS.ivory,
-    ...FONTS.bold,
-  },
-  tabletOrderGridRow: {
-    gap: 12,
-    alignItems: 'flex-start',
-  },
-  tabletOrderCard: {
-    flex: 1,
-    maxWidth: '49%',
-    marginBottom: 12,
-  },
-  tabletConstrainedContainer: {
-    maxWidth: 960,
-    width: '100%',
-    alignSelf: 'center',
-  },
-});
+    emptyState: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: SPACING.xxxl,
+      paddingHorizontal: SPACING.xl,
+    },
+    emptyIconCircle: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      backgroundColor: colors.chipBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: SPACING.md,
+    },
+    emptyTitle: {
+      fontSize: 16,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+      marginBottom: SPACING.xs,
+      textAlign: 'center',
+    },
+    emptySubtitle: {
+      fontSize: 13,
+      color: colors.textSecondary,
+      ...FONTS.regular,
+      textAlign: 'center',
+      lineHeight: 18,
+      maxWidth: 280,
+    },
+    emptyActionButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      borderRadius: 12,
+      marginTop: SPACING.lg,
+    },
+    emptyActionButtonText: {
+      fontSize: 13,
+      color: colors.onPrimary,
+      ...FONTS.bold,
+    },
+    tabletOrderGridRow: {
+      gap: 12,
+      alignItems: 'flex-start',
+    },
+    tabletOrderCard: {
+      flex: 1,
+      maxWidth: '49%',
+      marginBottom: 12,
+    },
+    tabletConstrainedContainer: {
+      maxWidth: 960,
+      width: '100%',
+      alignSelf: 'center',
+    },
+  });

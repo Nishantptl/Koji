@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Modal,
   View,
@@ -14,7 +14,8 @@ import {
   X,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { COLORS } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
+import { ThemeColors } from '../theme/colors';
 
 export interface KojiConfirmModalProps {
   visible: boolean;
@@ -49,6 +50,9 @@ export const KojiConfirmModal: React.FC<KojiConfirmModalProps> = ({
   cancelLabel = 'Keep / Cancel',
   onClose,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   if (!visible) return null;
 
   // Determine badge styling and icon based on variant
@@ -56,25 +60,25 @@ export const KojiConfirmModal: React.FC<KojiConfirmModalProps> = ({
     switch (variant) {
       case 'amber':
         return {
-          bg: COLORS.amberTint,
-          border: COLORS.amber,
-          text: COLORS.amber,
-          icon: <AlertCircle size={14} color={COLORS.amber} strokeWidth={2.5} />,
+          bg: colors.warningBg,
+          border: colors.warning,
+          text: colors.warningText,
+          icon: <AlertCircle size={14} color={colors.warning} strokeWidth={2.5} />,
         };
       case 'forest':
         return {
-          bg: COLORS.successTint,
-          border: COLORS.forest,
-          text: COLORS.forest,
-          icon: <CheckCircle2 size={14} color={COLORS.forest} strokeWidth={2.5} />,
+          bg: colors.successBg,
+          border: colors.primary,
+          text: colors.primaryAccentText,
+          icon: <CheckCircle2 size={14} color={colors.primaryAccentText} strokeWidth={2.5} />,
         };
       case 'danger':
       default:
         return {
-          bg: COLORS.dangerTint,
-          border: COLORS.danger,
-          text: COLORS.danger,
-          icon: <AlertTriangle size={14} color={COLORS.danger} strokeWidth={2.5} />,
+          bg: colors.dangerBg,
+          border: colors.danger,
+          text: colors.danger,
+          icon: <AlertTriangle size={14} color={colors.danger} strokeWidth={2.5} />,
         };
     }
   };
@@ -142,7 +146,7 @@ export const KojiConfirmModal: React.FC<KojiConfirmModalProps> = ({
                   style={styles.closeButton}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <X size={16} color={COLORS.slate} strokeWidth={2.2} />
+                  <X size={16} color={colors.textSecondary} strokeWidth={2.2} />
                 </TouchableOpacity>
               </View>
 
@@ -173,14 +177,27 @@ export const KojiConfirmModal: React.FC<KojiConfirmModalProps> = ({
                   onPress={handlePrimary}
                   style={[
                     styles.primaryButton,
-                    {
-                      backgroundColor: isDestructive
-                        ? COLORS.danger
-                        : COLORS.forest,
-                    },
+                    isDestructive
+                      ? {
+                          backgroundColor: colors.dangerBg,
+                          borderWidth: 1.5,
+                          borderColor: colors.danger,
+                          shadowOpacity: 0,
+                          elevation: 0,
+                        }
+                      : {
+                          backgroundColor: colors.primary,
+                        },
                   ]}
                 >
-                  <Text style={styles.primaryButtonText}>{primaryLabel}</Text>
+                  <Text
+                    style={[
+                      styles.primaryButtonText,
+                      isDestructive && { color: colors.danger },
+                    ]}
+                  >
+                    {primaryLabel}
+                  </Text>
                 </TouchableOpacity>
 
                 {/* Optional Secondary Button */}
@@ -215,145 +232,146 @@ export const KojiConfirmModal: React.FC<KojiConfirmModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(13, 56, 30, 0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 400,
-    backgroundColor: COLORS.white,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 20,
-    shadowColor: COLORS.forest,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: COLORS.sage,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: COLORS.forest,
-    marginBottom: 6,
-  },
-  message: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: COLORS.slate,
-    marginBottom: 16,
-  },
-  highlightBox: {
-    backgroundColor: COLORS.canvas,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 18,
-  },
-  highlightText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.forest,
-    textAlign: 'center',
-  },
-  heroDueBox: {
-    backgroundColor: COLORS.canvas,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  dueLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: COLORS.amber,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    marginBottom: 4,
-  },
-  dueAmount: {
-    fontSize: 32,
-    fontWeight: '900',
-    color: COLORS.forest,
-    letterSpacing: -0.5,
-  },
-  buttonGroup: {
-    width: '100%',
-  },
-  primaryButton: {
-    height: 48,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryButtonText: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  secondaryButton: {
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: COLORS.amberTint,
-    borderWidth: 1,
-    borderColor: COLORS.amber,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 10,
-  },
-  secondaryButtonText: {
-    color: COLORS.amber,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  cancelButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    marginTop: 12,
-  },
-  cancelButtonText: {
-    color: COLORS.slate,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 20,
+    },
+    card: {
+      width: '100%',
+      maxWidth: 400,
+      backgroundColor: colors.surfaceElevated,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.15,
+      shadowRadius: 12,
+      elevation: 8,
+    },
+    topRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    badge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 20,
+      borderWidth: 1,
+    },
+    badgeText: {
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.2,
+    },
+    closeButton: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: colors.chipBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    title: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: colors.textPrimary,
+      marginBottom: 6,
+    },
+    message: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: colors.textSecondary,
+      marginBottom: 16,
+    },
+    highlightBox: {
+      backgroundColor: colors.background,
+      borderRadius: 12,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 18,
+    },
+    highlightText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.textPrimary,
+      textAlign: 'center',
+    },
+    heroDueBox: {
+      backgroundColor: colors.background,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 16,
+    },
+    dueLabel: {
+      fontSize: 11,
+      fontWeight: '800',
+      color: colors.warningText,
+      letterSpacing: 1.2,
+      textTransform: 'uppercase',
+      marginBottom: 4,
+    },
+    dueAmount: {
+      fontSize: 32,
+      fontWeight: '900',
+      color: colors.textPrimary,
+      letterSpacing: -0.5,
+    },
+    buttonGroup: {
+      width: '100%',
+    },
+    primaryButton: {
+      height: 48,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    primaryButtonText: {
+      color: colors.onPrimary,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    secondaryButton: {
+      height: 48,
+      borderRadius: 14,
+      backgroundColor: colors.warningBg,
+      borderWidth: 1,
+      borderColor: colors.warning,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 10,
+    },
+    secondaryButtonText: {
+      color: colors.warningText,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    cancelButton: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 8,
+      marginTop: 12,
+    },
+    cancelButtonText: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+  });

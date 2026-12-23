@@ -53,7 +53,9 @@ import {
   getAutoPrintPreference,
   setAutoPrintPreference,
 } from '../services/printService';
-import { COLORS, FONTS } from '../constants/theme';
+import { FONTS } from '../constants/theme';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 
 interface TabletOrderPaneProps {
   nextToken: string;
@@ -103,6 +105,8 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
   onConfirmOrder,
   isSubmitting = false,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [notes, setNotes] = useState('');
@@ -411,7 +415,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Reset cart"
           >
-            <RotateCcw size={16} color={COLORS.danger} strokeWidth={2.4} />
+            <RotateCcw size={16} color={colors.danger} strokeWidth={2.4} />
           </TouchableOpacity>
         )}
       </View>
@@ -420,7 +424,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
       {items.length === 0 ? (
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIconCircle}>
-            <ShoppingBag size={32} color={COLORS.natural} />
+            <ShoppingBag size={32} color={colors.textSecondary} />
           </View>
           <Text style={styles.emptyTitle}>No dishes in cart</Text>
           <Text style={styles.emptySubtitle}>
@@ -473,7 +477,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                         onPress={() => onDecrement(fullItem)}
                         style={styles.stepperBtn}
                       >
-                        <Minus size={13} color={COLORS.forest} strokeWidth={2.5} />
+                        <Minus size={13} color={colors.primaryAccentText} strokeWidth={2.5} />
                       </TouchableOpacity>
 
                       <Text style={styles.stepperQty}>{cartItem.quantity}</Text>
@@ -483,7 +487,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                         onPress={() => onIncrement(fullItem)}
                         style={styles.stepperBtn}
                       >
-                        <Plus size={13} color={COLORS.forest} strokeWidth={2.5} />
+                        <Plus size={13} color={colors.primaryAccentText} strokeWidth={2.5} />
                       </TouchableOpacity>
                     </View>
 
@@ -509,7 +513,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                 <TextInput
                   style={styles.discountInputField}
                   placeholder="0"
-                  placeholderTextColor={COLORS.textMuted}
+                  placeholderTextColor={colors.textSecondary}
                   value={discountPercentInput}
                   onChangeText={(t) => {
                     const clean = t.replace(/[^0-9]/g, '');
@@ -558,7 +562,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
 
             {validationError && (
               <View style={styles.errorBanner}>
-                <AlertCircle size={13} color={COLORS.danger} />
+                <AlertCircle size={13} color={colors.danger} />
                 <Text style={styles.errorBannerText}>{validationError}</Text>
               </View>
             )}
@@ -566,12 +570,12 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
             {/* Name input */}
             <View style={styles.inputWrapper}>
               <View style={styles.inputIcon}>
-                <User size={15} color={COLORS.slate} />
+                <User size={15} color={colors.textSecondary} />
               </View>
               <TextInput
                 style={styles.input}
                 placeholder="Customer Name *"
-                placeholderTextColor={COLORS.slate}
+                placeholderTextColor={colors.textSecondary}
                 value={customerName}
                 onFocus={() => setActiveSuggestionField('name')}
                 onChangeText={(text) => {
@@ -591,7 +595,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   style={styles.clearInputBtn}
                 >
-                  <X size={13} color={COLORS.slate} />
+                  <X size={13} color={colors.textSecondary} />
                 </TouchableOpacity>
               )}
             </View>
@@ -608,12 +612,12 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
             {/* Phone input */}
             <View style={styles.inputWrapper}>
               <View style={styles.inputIcon}>
-                <Phone size={15} color={COLORS.slate} />
+                <Phone size={15} color={colors.textSecondary} />
               </View>
               <TextInput
                 style={styles.input}
                 placeholder="10-Digit Mobile Number *"
-                placeholderTextColor={COLORS.slate}
+                placeholderTextColor={colors.textSecondary}
                 value={customerPhone}
                 onFocus={() => setActiveSuggestionField('phone')}
                 onChangeText={(text) => {
@@ -652,12 +656,12 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
             {/* Special Instructions multiline */}
             <View style={styles.inputWrapperMultiline}>
               <View style={[styles.inputIcon, { marginTop: 8 }]}>
-                <FileText size={15} color={COLORS.natural} />
+                <FileText size={15} color={colors.textSecondary} />
               </View>
               <TextInput
                 style={[styles.input, styles.inputMultiline]}
                 placeholder="Special Instructions (e.g. Extra spicy, no scallions)"
-                placeholderTextColor={COLORS.natural}
+                placeholderTextColor={colors.textSecondary}
                 value={notes}
                 onChangeText={setNotes}
                 multiline
@@ -720,7 +724,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                       {type}
                     </Text>
                     {isSelected && (
-                      <Check size={12} color={COLORS.white} strokeWidth={2.8} />
+                      <Check size={12} color={colors.onPrimary} strokeWidth={2.8} />
                     )}
                   </TouchableOpacity>
                 );
@@ -747,21 +751,21 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                     {method === 'UPI' && (
                       <QrIcon
                         size={13}
-                        color={isSelected ? COLORS.white : COLORS.forest}
+                        color={isSelected ? colors.onPrimary : colors.primaryAccentText}
                         strokeWidth={2.4}
                       />
                     )}
                     {method === 'Cash' && (
                       <Banknote
                         size={13}
-                        color={isSelected ? COLORS.white : COLORS.forest}
+                        color={isSelected ? colors.onPrimary : colors.primaryAccentText}
                         strokeWidth={2.4}
                       />
                     )}
                     {method === 'Split' && (
                       <Layers
                         size={13}
-                        color={isSelected ? COLORS.white : COLORS.forest}
+                        color={isSelected ? colors.onPrimary : colors.primaryAccentText}
                         strokeWidth={2.4}
                       />
                     )}
@@ -774,7 +778,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                       {method}
                     </Text>
                     {isSelected && (
-                      <Check size={12} color={COLORS.white} strokeWidth={2.8} />
+                      <Check size={12} color={colors.onPrimary} strokeWidth={2.8} />
                     )}
                   </TouchableOpacity>
                 );
@@ -790,8 +794,8 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                       <QRCode
                         value={upiUri}
                         size={130}
-                        color={COLORS.forest}
-                        backgroundColor={COLORS.white}
+                        color="#11381E"
+                        backgroundColor="#FFFFFF"
                       />
                     </View>
                     <Text style={styles.qrMerchantText}>
@@ -803,7 +807,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                   </View>
                 ) : (
                   <View style={styles.upiConfigWarning}>
-                    <AlertCircle size={14} color={COLORS.amber} />
+                    <AlertCircle size={14} color={colors.warningText} />
                     <Text style={styles.upiConfigWarningText}>
                       UPI ID not configured in Admin Hub. Order will still be logged as Paid via UPI.
                     </Text>
@@ -816,7 +820,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
             {selectedPaymentMethod === 'Cash' && (
               <View style={styles.paymentDetailsContainer}>
                 <View style={styles.cashNoticeBox}>
-                  <Banknote size={16} color="#15803D" strokeWidth={2.2} />
+                  <Banknote size={16} color={colors.success} strokeWidth={2.2} />
                   <Text style={styles.cashNoticeText}>
                     Collect ₹{finalTotal} in cash from customer.
                   </Text>
@@ -840,7 +844,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                       <TextInput
                         style={styles.splitInputField}
                         placeholder="0"
-                        placeholderTextColor={COLORS.slate}
+                        placeholderTextColor={colors.textSecondary}
                         value={splitUpiInput}
                         onChangeText={handleSplitUpiChange}
                         keyboardType="numeric"
@@ -861,7 +865,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                       <TextInput
                         style={styles.splitInputField}
                         placeholder="0"
-                        placeholderTextColor={COLORS.slate}
+                        placeholderTextColor={colors.textSecondary}
                         value={splitCashInput}
                         onChangeText={handleSplitCashChange}
                         keyboardType="numeric"
@@ -873,7 +877,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
 
                 {isSplitInvalid && (
                   <View style={styles.splitErrorBanner}>
-                    <AlertCircle size={12} color={COLORS.danger} />
+                    <AlertCircle size={12} color={colors.danger} />
                     <Text style={styles.splitErrorBannerText}>
                       {splitTotal > finalTotal
                         ? `Split (₹${splitTotal}) exceeds total by ₹${splitTotal - finalTotal}`
@@ -890,8 +894,8 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                           <QRCode
                             value={splitUpiUri}
                             size={110}
-                            color={COLORS.forest}
-                            backgroundColor={COLORS.white}
+                            color="#11381E"
+                            backgroundColor="#FFFFFF"
                           />
                         </View>
                         <Text style={styles.qrMerchantText}>
@@ -903,7 +907,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                       </View>
                     ) : (
                       <View style={styles.upiConfigWarning}>
-                        <AlertCircle size={13} color={COLORS.amber} />
+                        <AlertCircle size={13} color={colors.warningText} />
                         <Text style={styles.upiConfigWarningText}>
                           UPI ID not configured in Admin Hub.
                         </Text>
@@ -927,11 +931,11 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
                 autoPrint && styles.autoPrintCheckboxActive,
               ]}
             >
-              {autoPrint && <Check size={12} color={COLORS.ivory} strokeWidth={3} />}
+              {autoPrint && <Check size={12} color={colors.onPrimary} strokeWidth={3} />}
             </View>
             <View style={styles.autoPrintTextContainer}>
               <View style={styles.autoPrintTitleRow}>
-                <Printer size={13} color={COLORS.forestGreen} />
+                <Printer size={13} color={colors.primaryAccentText} />
                 <Text style={styles.autoPrintTitle}>Auto-Print Station KOTs</Text>
               </View>
               <Text style={styles.autoPrintSubtitle}>
@@ -960,7 +964,7 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
               styles.confirmButtonDisabled,
           ]}
         >
-          <CheckCircle2 size={18} color={COLORS.ivory} strokeWidth={2.4} />
+          <CheckCircle2 size={18} color={colors.onPrimary} strokeWidth={2.4} />
           <Text style={styles.confirmButtonText}>
             {isSubmitting
               ? 'Saving Order...'
@@ -991,13 +995,13 @@ export const TabletOrderPane: React.FC<TabletOrderPaneProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surface,
     borderRadius: 16,
     borderWidth: 1.2,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     overflow: 'hidden',
   },
   header: {
@@ -1007,8 +1011,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
-    backgroundColor: COLORS.white,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -1017,16 +1021,16 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 16,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.heavy,
   },
   resetButton: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1040,20 +1044,20 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
   },
   emptyTitle: {
     fontSize: 15,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
     marginBottom: 4,
   },
   emptySubtitle: {
     fontSize: 12,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 17,
   },
@@ -1075,31 +1079,31 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.heavy,
     letterSpacing: 0.5,
   },
   sectionSubtotal: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
   },
   requiredBadge: {
     fontSize: 10,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.bold,
   },
   cartItemRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 7,
     marginBottom: 6,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
   },
   cartItemInfo: {
     flex: 1,
@@ -1113,12 +1117,12 @@ const styles = StyleSheet.create({
   },
   cartItemName: {
     fontSize: 12.5,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   cartItemUnitPrice: {
     fontSize: 10,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.regular,
   },
   cartItemActions: {
@@ -1129,10 +1133,10 @@ const styles = StyleSheet.create({
   stepperPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     height: 28,
   },
   stepperBtn: {
@@ -1143,7 +1147,7 @@ const styles = StyleSheet.create({
   },
   stepperQty: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.heavy,
     paddingHorizontal: 4,
     minWidth: 16,
@@ -1151,16 +1155,16 @@ const styles = StyleSheet.create({
   },
   cartItemTotalPrice: {
     fontSize: 12.5,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
     minWidth: 44,
     textAlign: 'right',
   },
   billSummaryBox: {
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     padding: 10,
     marginBottom: 12,
   },
@@ -1172,12 +1176,12 @@ const styles = StyleSheet.create({
   },
   summaryLineLabel: {
     fontSize: 12,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   summaryLineValue: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.semibold,
   },
   discountRow: {
@@ -1188,22 +1192,22 @@ const styles = StyleSheet.create({
   },
   discountRowLabel: {
     fontSize: 12,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.medium,
   },
   discountInputBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     borderRadius: 6,
     paddingHorizontal: 6,
     height: 26,
   },
   discountInputField: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
     minWidth: 26,
     textAlign: 'right',
@@ -1211,7 +1215,7 @@ const styles = StyleSheet.create({
   },
   discountSuffix: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.bold,
     marginLeft: 2,
   },
@@ -1223,17 +1227,17 @@ const styles = StyleSheet.create({
   },
   discountAppliedLabel: {
     fontSize: 11,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.medium,
   },
   discountAppliedValue: {
     fontSize: 11,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   totalDivider: {
     height: 1,
-    backgroundColor: COLORS.borderLight,
+    backgroundColor: colors.border,
     marginVertical: 6,
   },
   totalRow: {
@@ -1243,12 +1247,12 @@ const styles = StyleSheet.create({
   },
   totalLabel: {
     fontSize: 13,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.heavy,
   },
   totalAmount: {
     fontSize: 17,
-    color: COLORS.forestGreen,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
   },
   formSection: {
@@ -1258,7 +1262,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FDE8E8',
+    backgroundColor: colors.dangerBg,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 5,
@@ -1266,15 +1270,15 @@ const styles = StyleSheet.create({
   },
   errorBannerText: {
     fontSize: 11,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.semibold,
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.inputBg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     borderRadius: 10,
     paddingHorizontal: 10,
     height: 38,
@@ -1283,9 +1287,9 @@ const styles = StyleSheet.create({
   inputWrapperMultiline: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.inputBg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     borderRadius: 10,
     paddingHorizontal: 10,
     minHeight: 52,
@@ -1297,7 +1301,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 12.5,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.regular,
     padding: 0,
   },
@@ -1313,16 +1317,16 @@ const styles = StyleSheet.create({
     ...FONTS.bold,
   },
   phoneCounterValid: {
-    color: COLORS.forestGreen,
+    color: colors.success,
   },
   phoneCounterInvalid: {
-    color: COLORS.slate,
+    color: colors.textSecondary,
   },
   suggestionsBox: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     padding: 8,
     marginBottom: 8,
     shadowColor: '#000',
@@ -1337,7 +1341,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingBottom: 6,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
+    borderBottomColor: colors.border,
     marginBottom: 4,
   },
   suggestionsHeaderLeft: {
@@ -1347,7 +1351,7 @@ const styles = StyleSheet.create({
   },
   suggestionsHeaderTitle: {
     fontSize: 10,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.heavy,
   },
   suggestionRow: {
@@ -1356,7 +1360,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.surfaceMuted,
+    borderBottomColor: colors.border,
   },
   suggestionRowLast: {
     borderBottomWidth: 0,
@@ -1370,18 +1374,18 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   suggestionAvatarText: {
     fontSize: 10,
-    color: COLORS.ivory,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   suggestionName: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.semibold,
   },
   suggestionRight: {
@@ -1391,7 +1395,7 @@ const styles = StyleSheet.create({
   },
   suggestionPhone: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
   },
   quickChipsWrapper: {
     flexDirection: 'row',
@@ -1402,21 +1406,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.chipBg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
   },
   chipSelected: {
-    backgroundColor: COLORS.forest,
-    borderColor: COLORS.forest,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   chipText: {
     fontSize: 10.5,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.medium,
   },
   chipTextSelected: {
-    color: COLORS.ivory,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
   orderTypeSection: {
@@ -1438,49 +1442,49 @@ const styles = StyleSheet.create({
     gap: 4,
     height: 32,
     borderRadius: 8,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.mutedSurface,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
   },
   selectorPillActive: {
-    backgroundColor: COLORS.forest,
-    borderColor: COLORS.forest,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   selectorPillText: {
     fontSize: 11.5,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.bold,
   },
   selectorPillTextActive: {
-    color: COLORS.white,
+    color: colors.onPrimary,
   },
   paymentDetailsContainer: {
     marginTop: 8,
   },
   upiQrPreviewBox: {
     alignItems: 'center',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     padding: 10,
   },
   qrCodeWrapper: {
-    backgroundColor: COLORS.white,
+    backgroundColor: '#FFFFFF',
     padding: 8,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
   },
   qrMerchantText: {
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.primaryAccentText,
     ...FONTS.heavy,
     marginTop: 6,
   },
   qrSubText: {
     fontSize: 10,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     marginTop: 2,
     textAlign: 'center',
   },
@@ -1488,27 +1492,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: colors.warningBg,
     borderRadius: 8,
     padding: 8,
   },
   upiConfigWarningText: {
     flex: 1,
     fontSize: 10.5,
-    color: '#92400E',
+    color: colors.warningText,
   },
   cashNoticeBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: colors.successBg,
     borderRadius: 8,
     padding: 8,
   },
   cashNoticeText: {
     flex: 1,
     fontSize: 11,
-    color: '#15803D',
+    color: colors.primaryAccentText,
     ...FONTS.semibold,
   },
   splitInputsRow: {
@@ -1520,34 +1524,34 @@ const styles = StyleSheet.create({
   },
   splitInputLabel: {
     fontSize: 10,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.heavy,
     marginBottom: 3,
   },
   splitInputBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.inputBg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     borderRadius: 8,
     paddingHorizontal: 8,
     height: 32,
   },
   splitInputBoxError: {
-    borderColor: COLORS.danger,
-    backgroundColor: '#FDE8E8',
+    borderColor: colors.danger,
+    backgroundColor: colors.dangerBg,
   },
   splitInputPrefix: {
     fontSize: 11,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     ...FONTS.bold,
     marginRight: 4,
   },
   splitInputField: {
     flex: 1,
     fontSize: 12,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
     padding: 0,
   },
@@ -1555,24 +1559,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FDE8E8',
+    backgroundColor: colors.dangerBg,
     borderRadius: 6,
     padding: 6,
     marginTop: 6,
   },
   splitErrorBannerText: {
     fontSize: 10,
-    color: COLORS.danger,
+    color: colors.danger,
     ...FONTS.semibold,
   },
   splitQrPreviewBox: {
     alignItems: 'center',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 10,
     padding: 8,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
   },
   splitQrContent: {
     alignItems: 'center',
@@ -1581,10 +1585,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: colors.border,
     padding: 8,
     marginBottom: 10,
   },
@@ -1593,14 +1597,14 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 5,
     borderWidth: 1.5,
-    borderColor: COLORS.slate,
+    borderColor: colors.textSecondary,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.inputBg,
   },
   autoPrintCheckboxActive: {
-    backgroundColor: COLORS.forest,
-    borderColor: COLORS.forest,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   autoPrintTextContainer: {
     flex: 1,
@@ -1612,36 +1616,36 @@ const styles = StyleSheet.create({
   },
   autoPrintTitle: {
     fontSize: 11.5,
-    color: COLORS.forest,
+    color: colors.textPrimary,
     ...FONTS.bold,
   },
   autoPrintSubtitle: {
     fontSize: 9.5,
-    color: COLORS.slate,
+    color: colors.textSecondary,
     marginTop: 1,
   },
   footer: {
     padding: 10,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
-    backgroundColor: COLORS.white,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
   },
   confirmButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: COLORS.forest,
+    backgroundColor: colors.primary,
     height: 44,
     borderRadius: 10,
   },
   confirmButtonDisabled: {
-    backgroundColor: COLORS.slate,
+    backgroundColor: colors.textSecondary,
     opacity: 0.6,
   },
   confirmButtonText: {
     fontSize: 13.5,
-    color: COLORS.ivory,
+    color: colors.onPrimary,
     ...FONTS.bold,
   },
 });

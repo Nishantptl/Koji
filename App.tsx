@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -32,11 +32,15 @@ import {
   subscribeToOrdersSync,
   subscribeToMenuSync,
 } from './src/services/supabaseSyncService';
-import { COLORS, FONTS, SPACING } from './src/constants/theme';
+import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
+import { ThemeColors } from './src/theme/colors';
+import { FONTS, SPACING } from './src/constants/theme';
 
 type Tab = 'take_order' | 'orders_timeline' | 'admin';
 
-export default function App() {
+function AppShell() {
+  const { isDark, colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [activeTab, setActiveTab] = useState<Tab>('take_order');
   const [ordersRefreshTrigger, setOrdersRefreshTrigger] = useState<number>(0);
   const [menuRefreshTrigger, setMenuRefreshTrigger] = useState<number>(0);
@@ -191,234 +195,244 @@ export default function App() {
   }, []);
 
   return (
-    <SafeAreaProvider>
-      <CartProvider>
-        <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-          <StatusBar style="dark" />
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
 
-          {/* Screen View */}
-          <View style={styles.screenContainer}>
-            {activeTab === 'take_order' ? (
-              <TakeOrderScreen
-                onOrderSaved={handleOrderSaved}
-                menuRefreshTrigger={menuRefreshTrigger}
-                ordersRefreshTrigger={ordersRefreshTrigger}
-                isActive={activeTab === 'take_order'}
-              />
-            ) : activeTab === 'orders_timeline' ? (
-              <OrderListScreen
-                refreshTrigger={ordersRefreshTrigger}
-                onNavigateToPOS={() => handleTabSwitch('take_order')}
-                onOrdersChanged={handleOrdersChanged}
-              />
-            ) : (
-              <AdminScreen
-                isActive={activeTab === 'admin'}
-                onMenuChanged={handleMenuChanged}
-                onOrdersRestored={handleOrdersChanged}
-              />
-            )}
-          </View>
+      {/* Screen View */}
+      <View style={styles.screenContainer}>
+        {activeTab === 'take_order' ? (
+          <TakeOrderScreen
+            onOrderSaved={handleOrderSaved}
+            menuRefreshTrigger={menuRefreshTrigger}
+            ordersRefreshTrigger={ordersRefreshTrigger}
+            isActive={activeTab === 'take_order'}
+          />
+        ) : activeTab === 'orders_timeline' ? (
+          <OrderListScreen
+            refreshTrigger={ordersRefreshTrigger}
+            onNavigateToPOS={() => handleTabSwitch('take_order')}
+            onOrdersChanged={handleOrdersChanged}
+          />
+        ) : (
+          <AdminScreen
+            isActive={activeTab === 'admin'}
+            onMenuChanged={handleMenuChanged}
+            onOrdersRestored={handleOrdersChanged}
+          />
+        )}
+      </View>
 
-          {/* Sleek Bottom Navigation Dock (3 Tabs) */}
-          <SafeAreaView edges={['bottom']} style={styles.bottomNavWrapper}>
-            <View style={styles.tabBar}>
-              {/* Tab 1: Take Order */}
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => handleTabSwitch('take_order')}
-                style={[
-                  styles.tabItem,
-                  activeTab === 'take_order' && styles.tabItemActive,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Take Order Station"
-              >
-                <UtensilsCrossed
-                  size={18}
-                  color={
-                    activeTab === 'take_order' ? COLORS.ivory : COLORS.textMuted
-                  }
-                  strokeWidth={2.4}
-                />
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === 'take_order'
-                      ? styles.tabTextActive
-                      : styles.tabTextInactive,
-                  ]}
-                >
-                  Take Order
-                </Text>
-              </TouchableOpacity>
+      {/* Sleek Bottom Navigation Dock (3 Tabs) */}
+      <SafeAreaView edges={['bottom']} style={styles.bottomNavWrapper}>
+        <View style={styles.tabBar}>
+          {/* Tab 1: Take Order */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => handleTabSwitch('take_order')}
+            style={[
+              styles.tabItem,
+              activeTab === 'take_order' && styles.tabItemActive,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Take Order Station"
+          >
+            <UtensilsCrossed
+              size={18}
+              color={
+                activeTab === 'take_order' ? colors.onPrimary : colors.textSecondary
+              }
+              strokeWidth={2.4}
+            />
+            <Text
+              style={[
+                styles.tabText,
+                activeTab === 'take_order'
+                  ? styles.tabTextActive
+                  : styles.tabTextInactive,
+              ]}
+            >
+              Take Order
+            </Text>
+          </TouchableOpacity>
 
-              {/* Tab 2: Orders Timeline */}
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => handleTabSwitch('orders_timeline')}
-                style={[
-                  styles.tabItem,
-                  activeTab === 'orders_timeline' && styles.tabItemActive,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Orders Timeline"
-              >
-                <View style={styles.iconWithBadge}>
-                  <ClipboardList
-                    size={18}
-                    color={
-                      activeTab === 'orders_timeline'
-                        ? COLORS.ivory
-                        : COLORS.textMuted
-                    }
-                    strokeWidth={2.4}
-                  />
-                  {activeOrdersCount > 0 && (
-                    <View style={[styles.tabBadge, styles.tabBadgeOnActive]}>
-                      <Text
-                        style={[
-                          styles.tabBadgeText,
-                          styles.tabBadgeTextOnActive,
-                        ]}
-                      >
-                        {activeOrdersCount > 99 ? '99+' : activeOrdersCount}
-                      </Text>
-                    </View>
-                  )}
+          {/* Tab 2: Orders Timeline */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => handleTabSwitch('orders_timeline')}
+            style={[
+              styles.tabItem,
+              activeTab === 'orders_timeline' && styles.tabItemActive,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Orders Timeline"
+          >
+            <View style={styles.iconWithBadge}>
+              <ClipboardList
+                size={18}
+                color={
+                  activeTab === 'orders_timeline'
+                    ? colors.onPrimary
+                    : colors.textSecondary
+                }
+                strokeWidth={2.4}
+              />
+              {activeOrdersCount > 0 && (
+                <View style={[styles.tabBadge, styles.tabBadgeOnActive]}>
+                  <Text
+                    style={[
+                      styles.tabBadgeText,
+                      styles.tabBadgeTextOnActive,
+                    ]}
+                  >
+                    {activeOrdersCount > 99 ? '99+' : activeOrdersCount}
+                  </Text>
                 </View>
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === 'orders_timeline'
-                      ? styles.tabTextActive
-                      : styles.tabTextInactive,
-                  ]}
-                >
-                  Timeline
-                </Text>
-              </TouchableOpacity>
-
-              {/* Tab 3: Admin */}
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => handleTabSwitch('admin')}
-                style={[
-                  styles.tabItem,
-                  activeTab === 'admin' && styles.tabItemActive,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Admin & Menu Management"
-              >
-                <Settings
-                  size={18}
-                  color={
-                    activeTab === 'admin' ? COLORS.ivory : COLORS.textMuted
-                  }
-                  strokeWidth={2.4}
-                />
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === 'admin'
-                      ? styles.tabTextActive
-                      : styles.tabTextInactive,
-                  ]}
-                >
-                  Admin
-                </Text>
-              </TouchableOpacity>
+              )}
             </View>
-          </SafeAreaView>
-        </SafeAreaView>
-      </CartProvider>
-    </SafeAreaProvider>
+            <Text
+              style={[
+                styles.tabText,
+                activeTab === 'orders_timeline'
+                  ? styles.tabTextActive
+                  : styles.tabTextInactive,
+              ]}
+            >
+              Timeline
+            </Text>
+          </TouchableOpacity>
+
+          {/* Tab 3: Admin */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => handleTabSwitch('admin')}
+            style={[
+              styles.tabItem,
+              activeTab === 'admin' && styles.tabItemActive,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Admin & Menu Management"
+          >
+            <Settings
+              size={18}
+              color={
+                activeTab === 'admin' ? colors.onPrimary : colors.textSecondary
+              }
+              strokeWidth={2.4}
+            />
+            <Text
+              style={[
+                styles.tabText,
+                activeTab === 'admin'
+                  ? styles.tabTextActive
+                  : styles.tabTextInactive,
+              ]}
+            >
+              Admin
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.ivory,
-  },
-  screenContainer: {
-    flex: 1,
-  },
-  bottomNavWrapper: {
-    backgroundColor: COLORS.ivory,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
-  },
-  tabBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: SPACING.md,
-    paddingTop: SPACING.xs,
-    paddingBottom: Platform.OS === 'android' ? SPACING.xs : 2,
-    backgroundColor: COLORS.ivory,
-  },
-  tabItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-  },
-  tabItemActive: {
-    backgroundColor: COLORS.organic,      // Organic #3F422E background
-    shadowColor: COLORS.organic,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  iconWithBadge: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabBadge: {
-    position: 'absolute',
-    top: -5,
-    right: -10,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  tabBadgeOnActive: {
-    backgroundColor: COLORS.apricot,
-  },
-  tabBadgeMuted: {
-    backgroundColor: COLORS.textMuted,
-  },
-  tabBadgeOnInactive: {
-    backgroundColor: COLORS.apricot,
-  },
-  tabBadgeText: {
-    fontSize: 9,
-    ...FONTS.heavy,
-  },
-  tabBadgeTextOnActive: {
-    color: COLORS.ivory,
-  },
-  tabBadgeTextOnInactive: {
-    color: COLORS.ivory,
-  },
-  tabText: {
-    fontSize: 12,
-  },
-  tabTextActive: {
-    color: COLORS.ivory,                  // Ivory #F5E6C5 text
-    ...FONTS.bold,
-  },
-  tabTextInactive: {
-    color: COLORS.organic,
-    ...FONTS.medium,
-  },
-});
+export default function App() {
+  return (
+    <ThemeProvider>
+      <SafeAreaProvider>
+        <CartProvider>
+          <AppShell />
+        </CartProvider>
+      </SafeAreaProvider>
+    </ThemeProvider>
+  );
+}
+
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    screenContainer: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    bottomNavWrapper: {
+      backgroundColor: colors.surface,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    tabBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-around',
+      paddingHorizontal: SPACING.md,
+      paddingTop: SPACING.xs,
+      paddingBottom: Platform.OS === 'android' ? SPACING.xs : 2,
+      backgroundColor: colors.surface,
+    },
+    tabItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 9,
+      paddingHorizontal: 14,
+      borderRadius: 22,
+    },
+    tabItemActive: {
+      backgroundColor: colors.primary,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.2,
+      shadowRadius: 4,
+      elevation: 3,
+    },
+    iconWithBadge: {
+      position: 'relative',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tabBadge: {
+      position: 'absolute',
+      top: -5,
+      right: -10,
+      minWidth: 16,
+      height: 16,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 4,
+    },
+    tabBadgeOnActive: {
+      backgroundColor: colors.warning,
+    },
+    tabBadgeMuted: {
+      backgroundColor: colors.textSecondary,
+    },
+    tabBadgeOnInactive: {
+      backgroundColor: colors.warning,
+    },
+    tabBadgeText: {
+      fontSize: 9,
+      ...FONTS.heavy,
+    },
+    tabBadgeTextOnActive: {
+      color: colors.onPrimary,
+    },
+    tabBadgeTextOnInactive: {
+      color: colors.onPrimary,
+    },
+    tabText: {
+      fontSize: 12,
+    },
+    tabTextActive: {
+      color: colors.onPrimary,
+      ...FONTS.bold,
+    },
+    tabTextInactive: {
+      color: colors.textSecondary,
+      ...FONTS.medium,
+    },
+  });

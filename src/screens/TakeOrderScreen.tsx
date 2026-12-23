@@ -59,7 +59,9 @@ import {
   subscribeToOrdersSync,
   subscribeToSettingsSync,
 } from '../services/supabaseSyncService';
-import { COLORS, FONTS, SPACING } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
+import { ThemeColors } from '../theme/colors';
+import { FONTS, SPACING } from '../constants/theme';
 
 interface TakeOrderScreenProps {
   onOrderSaved?: () => void;
@@ -78,6 +80,8 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
   useKeepAwake();
 
   const { isTablet } = useResponsiveLayout();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>(defaultMenuSeed as MenuItem[]);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -694,10 +698,10 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
                 size={12}
                 color={
                   kitchenEffectiveUrgency === 'high'
-                    ? '#DC2626'
+                    ? colors.danger
                     : kitchenEffectiveUrgency === 'medium'
-                    ? '#B45309'
-                    : '#15803D'
+                    ? colors.warningText
+                    : colors.success
                 }
                 strokeWidth={2.4}
               />
@@ -752,7 +756,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
         >
           <View style={styles.quickDrinksCardHeaderRow}>
             <View style={styles.quickDrinksCardTitleGroup}>
-              <CupSoda size={13} color={COLORS.forest} strokeWidth={2.4} />
+              <CupSoda size={13} color={colors.primaryAccentText} strokeWidth={2.4} />
               <Text style={styles.quickDrinksCardTitleText}>Quick Drinks</Text>
             </View>
             {shiftDrinksCount > 0 && (
@@ -774,11 +778,11 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
   const searchBarElement = (
     <View style={styles.searchRowContainer}>
       <View style={styles.searchBar}>
-        <Search size={16} color={COLORS.natural} style={styles.searchIcon} />
+        <Search size={16} color={colors.textSecondary} style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search dishes (e.g. Wok, Dumpling)..."
-          placeholderTextColor={COLORS.natural}
+          placeholderTextColor={colors.textSecondary}
           value={searchQuery}
           onChangeText={setSearchQuery}
           autoCorrect={false}
@@ -790,7 +794,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={styles.clearSearchBtn}
           >
-            <X size={14} color={COLORS.natural} />
+            <X size={14} color={colors.textSecondary} />
           </TouchableOpacity>
         )}
       </View>
@@ -799,7 +803,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
 
   const emptyListElement = (
     <View style={styles.emptyContainer}>
-      <Sparkles size={32} color={COLORS.natural} />
+      <Sparkles size={32} color={colors.textSecondary} />
       <Text style={styles.emptyTitle}>No dishes match your filter</Text>
       <Text style={styles.emptySubtitle}>
         Try searching with another keyword or select another category.
@@ -958,7 +962,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
           <View style={styles.bottomBar}>
             <View style={styles.bottomBarInfo}>
               <View style={styles.itemCountBadge}>
-                <ShoppingBag size={14} color={COLORS.forestGreen} />
+                <ShoppingBag size={14} color={colors.primaryAccentText} />
                 <Text style={styles.itemCountText}>
                   {totalQuantity} {totalQuantity === 1 ? 'item' : 'items'}
                 </Text>
@@ -974,7 +978,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
                 accessibilityLabel="Reset cart"
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <RotateCcw size={20} color={COLORS.danger} strokeWidth={2.4} />
+                <RotateCcw size={20} color={colors.danger} strokeWidth={2.4} />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -983,7 +987,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
                 style={styles.reviewButton}
               >
                 <Text style={styles.reviewButtonText}>Review & Save</Text>
-                <ArrowRight size={18} color={COLORS.cream} strokeWidth={2.4} />
+                <ArrowRight size={18} color={colors.onPrimary} strokeWidth={2.4} />
               </TouchableOpacity>
             </View>
           </View>
@@ -1036,364 +1040,365 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.ivory,
-  },
-  tokenContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tokenLabel: {
-    fontSize: 9,
-    color: COLORS.textMuted,
-    ...FONTS.heavy,
-    letterSpacing: 0.6,
-    marginBottom: 2,
-    textAlign: 'center',
-  },
-  resetButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.surfaceMuted,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchRowContainer: {
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: 6,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.white,
-    borderRadius: 12,
-    borderWidth: 1.2,
-    borderColor: 'rgba(159, 136, 111, 0.4)',
-    height: 42,
-    paddingHorizontal: 12,
-    width: '100%',
-  },
-  searchIcon: {
-    marginRight: 6,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: COLORS.organic,
-    ...FONTS.regular,
-    paddingVertical: 0,
-  },
-  clearSearchBtn: {
-    padding: 4,
-  },
-  listContent: {
-    paddingTop: 6,
-    paddingBottom: SPACING.xxxl,
-  },
-  listContentWithBottomBar: {
-    paddingBottom: 110,
-  },
-  listContentEmpty: {
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.xxxl,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    color: COLORS.organic,
-    ...FONTS.bold,
-    marginTop: SPACING.md,
-    marginBottom: SPACING.xs,
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    color: COLORS.textMuted,
-    ...FONTS.regular,
-    textAlign: 'center',
-    lineHeight: 18,
-    maxWidth: 260,
-  },
-  resetFiltersBtn: {
-    marginTop: SPACING.lg,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 20,
-    backgroundColor: COLORS.organic,
-  },
-  resetFiltersBtnText: {
-    fontSize: 12,
-    color: COLORS.ivory,
-    ...FONTS.bold,
-  },
-  bottomBarContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: SPACING.lg,
-    paddingBottom: SPACING.md,
-    backgroundColor: 'transparent',
-  },
-  bottomBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: COLORS.white,
-    borderRadius: 20,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
-    shadowColor: COLORS.forestGreen,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 8,
-    borderWidth: 1.5,
-    borderColor: 'rgba(140, 158, 145, 0.35)',
-  },
-  bottomBarInfo: {
-    flexDirection: 'column',
-  },
-  itemCountBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  itemCountText: {
-    fontSize: 12,
-    color: COLORS.natural,
-    ...FONTS.medium,
-  },
-  bottomBarTotal: {
-    fontSize: 22,
-    color: COLORS.forestGreen,
-    ...FONTS.heavy,
-    letterSpacing: 0.5,
-  },
-  bottomBarActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  bottomResetButton: {
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    padding: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reviewButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.forestGreen,
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    borderRadius: 14,
-    shadowColor: COLORS.forestGreen,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  reviewButtonText: {
-    fontSize: 15,
-    color: COLORS.cream,
-    ...FONTS.heavy,
-    letterSpacing: 0.3,
-  },
-  // Top 2x2 Grid (Veg Sushi, Non-Veg Sushi, Kitchen, Quick Drinks)
-  topGridContainer: {
-    paddingHorizontal: SPACING.lg,
-    paddingTop: 6,
-    paddingBottom: 2,
-    gap: 8,
-  },
-  topGridRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: 8,
-  },
-  waitCard: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1.2,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    justifyContent: 'center',
-  },
-  waitCardLow: {
-    backgroundColor: '#F0FDF4',
-    borderColor: '#86EFAC',
-  },
-  waitCardMedium: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#FDE68A',
-  },
-  waitCardHigh: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
-  },
-  waitCardHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-    marginBottom: 2,
-  },
-  waitCardTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    flexShrink: 1,
-  },
-  waitCardTitleText: {
-    fontSize: 12,
-    ...FONTS.bold,
-  },
-  waitCardTitleLow: {
-    color: '#15803D',
-  },
-  waitCardTitleMedium: {
-    color: '#B45309',
-  },
-  waitCardTitleHigh: {
-    color: '#DC2626',
-  },
-  waitCardTimeText: {
-    fontSize: 12.5,
-    ...FONTS.heavy,
-  },
-  waitCardTimeLow: {
-    color: '#15803D',
-  },
-  waitCardTimeMedium: {
-    color: '#B45309',
-  },
-  waitCardTimeHigh: {
-    color: '#DC2626',
-  },
-  waitCardSubtitleText: {
-    fontSize: 11,
-    ...FONTS.medium,
-  },
-  waitCardSubLow: {
-    color: '#166534',
-  },
-  waitCardSubMedium: {
-    color: '#92400E',
-  },
-  waitCardSubHigh: {
-    color: '#991B1B',
-  },
-  waitCardCartAddonText: {
-    ...FONTS.bold,
-    textDecorationLine: 'underline',
-  },
-  quickDrinksGridCard: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1.2,
-    borderColor: COLORS.forest,
-    backgroundColor: COLORS.white,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    justifyContent: 'center',
-  },
-  quickDrinksCardHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-    marginBottom: 2,
-  },
-  quickDrinksCardTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  quickDrinksCardTitleText: {
-    fontSize: 12,
-    ...FONTS.heavy,
-    color: COLORS.forest,
-  },
-  quickDrinksSoldBadge: {
-    backgroundColor: COLORS.forest,
-    borderRadius: 8,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    minWidth: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickDrinksSoldBadgeText: {
-    color: COLORS.white,
-    fontSize: 9.5,
-    ...FONTS.heavy,
-  },
-  quickDrinksCardSubtext: {
-    fontSize: 11,
-    color: COLORS.textMuted,
-    ...FONTS.medium,
-  },
-  tabletContainer: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingTop: 4,
-  },
-  tabletLeftPane: {
-    flex: 0.62,
-    height: '100%',
-  },
-  tabletRightPane: {
-    flex: 0.38,
-    height: '100%',
-    paddingBottom: 8,
-  },
-  tabletGridRow: {
-    gap: 10,
-  },
-  tabletMenuItem: {
-    flex: 1,
-    marginHorizontal: 0,
-  },
-  offMenuToastWrap: {
-    position: 'absolute',
-    left: SPACING.lg,
-    right: SPACING.lg,
-    bottom: 20,
-    alignItems: 'center',
-    zIndex: 50,
-  },
-  offMenuToastWrapAboveBar: {
-    bottom: 92,
-  },
-  offMenuToastPill: {
-    backgroundColor: '#334155',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    elevation: 5,
-  },
-  offMenuToastText: {
-    color: COLORS.white,
-    fontSize: 12.5,
-    ...FONTS.semibold,
-    textAlign: 'center',
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    tokenContainer: {
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tokenLabel: {
+      fontSize: 9,
+      color: colors.textSecondary,
+      ...FONTS.heavy,
+      letterSpacing: 0.6,
+      marginBottom: 2,
+      textAlign: 'center',
+    },
+    resetButton: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: colors.chipBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    searchRowContainer: {
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: 6,
+    },
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.inputBg,
+      borderRadius: 12,
+      borderWidth: 1.2,
+      borderColor: colors.border,
+      height: 42,
+      paddingHorizontal: 12,
+      width: '100%',
+    },
+    searchIcon: {
+      marginRight: 6,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 13,
+      color: colors.textPrimary,
+      ...FONTS.regular,
+      paddingVertical: 0,
+    },
+    clearSearchBtn: {
+      padding: 4,
+    },
+    listContent: {
+      paddingTop: 6,
+      paddingBottom: SPACING.xxxl,
+    },
+    listContentWithBottomBar: {
+      paddingBottom: 110,
+    },
+    listContentEmpty: {
+      flexGrow: 1,
+      justifyContent: 'center',
+    },
+    emptyContainer: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: SPACING.xl,
+      paddingVertical: SPACING.xxxl,
+    },
+    emptyTitle: {
+      fontSize: 16,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+      marginTop: SPACING.md,
+      marginBottom: SPACING.xs,
+      textAlign: 'center',
+    },
+    emptySubtitle: {
+      fontSize: 13,
+      color: colors.textSecondary,
+      ...FONTS.regular,
+      textAlign: 'center',
+      lineHeight: 18,
+      maxWidth: 260,
+    },
+    resetFiltersBtn: {
+      marginTop: SPACING.lg,
+      paddingHorizontal: 16,
+      paddingVertical: 9,
+      borderRadius: 20,
+      backgroundColor: colors.primary,
+    },
+    resetFiltersBtnText: {
+      fontSize: 12,
+      color: colors.onPrimary,
+      ...FONTS.bold,
+    },
+    bottomBarContainer: {
+      position: 'absolute',
+      bottom: 0,
+      left: 0,
+      right: 0,
+      paddingHorizontal: SPACING.lg,
+      paddingBottom: SPACING.md,
+      backgroundColor: 'transparent',
+    },
+    bottomBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.surfaceElevated,
+      borderRadius: 20,
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: SPACING.md,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.15,
+      shadowRadius: 10,
+      elevation: 8,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+    },
+    bottomBarInfo: {
+      flexDirection: 'column',
+    },
+    itemCountBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    itemCountText: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      ...FONTS.medium,
+    },
+    bottomBarTotal: {
+      fontSize: 22,
+      color: colors.textPrimary,
+      ...FONTS.heavy,
+      letterSpacing: 0.5,
+    },
+    bottomBarActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    bottomResetButton: {
+      borderWidth: 0,
+      backgroundColor: 'transparent',
+      padding: 6,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    reviewButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 20,
+      paddingVertical: 13,
+      borderRadius: 14,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.25,
+      shadowRadius: 4,
+      elevation: 4,
+    },
+    reviewButtonText: {
+      fontSize: 15,
+      color: colors.onPrimary,
+      ...FONTS.heavy,
+      letterSpacing: 0.3,
+    },
+    // Top 2x2 Grid (Veg Sushi, Non-Veg Sushi, Kitchen, Quick Drinks)
+    topGridContainer: {
+      paddingHorizontal: SPACING.lg,
+      paddingTop: 6,
+      paddingBottom: 2,
+      gap: 8,
+    },
+    topGridRow: {
+      flexDirection: 'row',
+      alignItems: 'stretch',
+      gap: 8,
+    },
+    waitCard: {
+      flex: 1,
+      borderRadius: 12,
+      borderWidth: 1.2,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      justifyContent: 'center',
+    },
+    waitCardLow: {
+      backgroundColor: colors.successBg,
+      borderColor: colors.success,
+    },
+    waitCardMedium: {
+      backgroundColor: colors.warningBg,
+      borderColor: colors.amberBorder,
+    },
+    waitCardHigh: {
+      backgroundColor: colors.dangerBg,
+      borderColor: colors.danger,
+    },
+    waitCardHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      width: '100%',
+      marginBottom: 2,
+    },
+    waitCardTitleGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      flexShrink: 1,
+    },
+    waitCardTitleText: {
+      fontSize: 12,
+      ...FONTS.bold,
+    },
+    waitCardTitleLow: {
+      color: colors.success,
+    },
+    waitCardTitleMedium: {
+      color: colors.warningText,
+    },
+    waitCardTitleHigh: {
+      color: colors.danger,
+    },
+    waitCardTimeText: {
+      fontSize: 12.5,
+      ...FONTS.heavy,
+    },
+    waitCardTimeLow: {
+      color: colors.success,
+    },
+    waitCardTimeMedium: {
+      color: colors.warningText,
+    },
+    waitCardTimeHigh: {
+      color: colors.danger,
+    },
+    waitCardSubtitleText: {
+      fontSize: 11,
+      ...FONTS.medium,
+    },
+    waitCardSubLow: {
+      color: colors.primaryAccentText,
+    },
+    waitCardSubMedium: {
+      color: colors.warningText,
+    },
+    waitCardSubHigh: {
+      color: colors.danger,
+    },
+    waitCardCartAddonText: {
+      ...FONTS.bold,
+      textDecorationLine: 'underline',
+    },
+    quickDrinksGridCard: {
+      flex: 1,
+      borderRadius: 12,
+      borderWidth: 1.2,
+      borderColor: colors.primary,
+      backgroundColor: colors.surface,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      justifyContent: 'center',
+    },
+    quickDrinksCardHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      width: '100%',
+      marginBottom: 2,
+    },
+    quickDrinksCardTitleGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    quickDrinksCardTitleText: {
+      fontSize: 12,
+      ...FONTS.heavy,
+      color: colors.primaryAccentText,
+    },
+    quickDrinksSoldBadge: {
+      backgroundColor: colors.primary,
+      borderRadius: 8,
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      minWidth: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    quickDrinksSoldBadgeText: {
+      color: colors.onPrimary,
+      fontSize: 9.5,
+      ...FONTS.heavy,
+    },
+    quickDrinksCardSubtext: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      ...FONTS.medium,
+    },
+    tabletContainer: {
+      flexDirection: 'row',
+      gap: 12,
+      paddingHorizontal: 12,
+      paddingTop: 4,
+    },
+    tabletLeftPane: {
+      flex: 0.62,
+      height: '100%',
+    },
+    tabletRightPane: {
+      flex: 0.38,
+      height: '100%',
+      paddingBottom: 8,
+    },
+    tabletGridRow: {
+      gap: 10,
+    },
+    tabletMenuItem: {
+      flex: 1,
+      marginHorizontal: 0,
+    },
+    offMenuToastWrap: {
+      position: 'absolute',
+      left: SPACING.lg,
+      right: SPACING.lg,
+      bottom: 20,
+      alignItems: 'center',
+      zIndex: 50,
+    },
+    offMenuToastWrapAboveBar: {
+      bottom: 92,
+    },
+    offMenuToastPill: {
+      backgroundColor: colors.slateText,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: 12,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.18,
+      shadowRadius: 6,
+      elevation: 5,
+    },
+    offMenuToastText: {
+      color: colors.surface,
+      fontSize: 12.5,
+      ...FONTS.semibold,
+      textAlign: 'center',
+    },
+  });
