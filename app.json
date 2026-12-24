@@ -2,7 +2,7 @@
   "expo": {
     "name": "Kōji",
     "slug": "koji",
-    "version": "1.3.1",
+    "version": "1.4.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "light",
@@ -16,7 +16,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.niishhh.kojipos",
-      "versionCode": 18,
+      "versionCode": 20,
       "permissions": [
         "READ_CONTACTS",
         "WRITE_CONTACTS",
@@ -35,7 +35,8 @@
         {
           "contactsPermission": "Allow Kōji to access your contacts to sync customer phone numbers."
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "extra": {
       "eas": {

@@ -17,10 +17,19 @@ import {
   isAvailabilityStatus,
   isOrderSettledPaid,
   mergeOrderArrays,
-  parseOrdersJson,
   toEpochMs,
   withSyncedAvailability,
 } from './orderMerge';
+import {
+  dbGetAllMenuItems,
+  dbGetAllOrders,
+  dbGetAllSoldOutDates,
+  dbGetPendingSyncTasks,
+  dbReplaceAllMenuItems,
+  dbReplaceAllOrders,
+  dbReplaceAllSoldOutDates,
+  dbReplacePendingSyncQueue,
+} from './storage/database';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 
 export { mergeOrderArrays };
@@ -475,21 +484,14 @@ export function supabaseRowToMenuItem(
 
 async function readPendingQueueUnsafe(): Promise<PendingSyncTask[]> {
   try {
-    const raw = await AsyncStorage.getItem(PENDING_SYNC_QUEUE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as PendingSyncTask[]) : [];
+    return await dbGetPendingSyncTasks<PendingSyncTask>();
   } catch {
     return [];
   }
 }
 
 async function writePendingQueueUnsafe(queue: PendingSyncTask[]): Promise<void> {
-  if (queue.length === 0) {
-    await AsyncStorage.removeItem(PENDING_SYNC_QUEUE_KEY);
-  } else {
-    await AsyncStorage.setItem(PENDING_SYNC_QUEUE_KEY, JSON.stringify(queue));
-  }
+  await dbReplacePendingSyncQueue(queue);
   emitSyncStatus({ pendingQueueCount: queue.length });
 }
 
@@ -544,19 +546,7 @@ function parseMenuArrayJson(raw?: string | null): MenuItem[] {
 
 async function readSoldOutDatesUnsafe(): Promise<Record<string, string>> {
   try {
-    const raw = await AsyncStorage.getItem(SOLD_OUT_DATES_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {};
-    }
-    const result: Record<string, string> = {};
-    for (const [key, val] of Object.entries(parsed)) {
-      if (typeof key === 'string' && typeof val === 'string' && val.trim()) {
-        result[key] = val.trim();
-      }
-    }
-    return result;
+    return await dbGetAllSoldOutDates();
   } catch {
     return {};
   }
@@ -565,11 +555,7 @@ async function readSoldOutDatesUnsafe(): Promise<Record<string, string>> {
 async function writeSoldOutDatesUnsafe(
   datesMap: Record<string, string>
 ): Promise<void> {
-  if (Object.keys(datesMap).length === 0) {
-    await AsyncStorage.removeItem(SOLD_OUT_DATES_KEY);
-  } else {
-    await AsyncStorage.setItem(SOLD_OUT_DATES_KEY, JSON.stringify(datesMap));
-  }
+  await dbReplaceAllSoldOutDates(datesMap);
 }
 
 function reconcileSoldOutDatesWithMenu(
@@ -612,7 +598,7 @@ export async function recordSoldOutDate(
 export async function clearSoldOutDates(itemIds?: string[]): Promise<void> {
   await withStorageLock(async () => {
     if (!itemIds) {
-      await AsyncStorage.removeItem(SOLD_OUT_DATES_KEY);
+      await dbReplaceAllSoldOutDates({});
       return;
     }
     if (itemIds.length === 0) return;
@@ -644,12 +630,11 @@ export async function resetStaleSoldOutItems(): Promise<number> {
   const restoredWithSortOrder: { item: MenuItem; sortOrder: number }[] = [];
 
   await withStorageLock(async () => {
-    const [rawMenu, soldOutDates] = await Promise.all([
-      AsyncStorage.getItem(MENU_CACHE_KEY),
+    const [localMenu, soldOutDates] = await Promise.all([
+      dbGetAllMenuItems(),
       readSoldOutDatesUnsafe(),
     ]);
 
-    const localMenu = parseMenuArrayJson(rawMenu);
     if (localMenu.length === 0) return;
 
     let datesDirty = false;
@@ -680,7 +665,7 @@ export async function resetStaleSoldOutItems(): Promise<number> {
     });
 
     if (restoredWithSortOrder.length > 0) {
-      await AsyncStorage.setItem(MENU_CACHE_KEY, JSON.stringify(updatedMenu));
+      await dbReplaceAllMenuItems(updatedMenu);
     }
     if (datesDirty) {
       await writeSoldOutDatesUnsafe(nextDates);
@@ -1139,8 +1124,7 @@ export async function flushPendingSyncQueue(): Promise<void> {
               .eq('id', task.recordId);
             if (error) throw new Error(error.message);
           } else if (task.entity === 'menu' && task.action === 'upsert_all') {
-            const rawMenu = await AsyncStorage.getItem(MENU_CACHE_KEY);
-            const menuItems = parseMenuArrayJson(rawMenu);
+            const menuItems = await dbGetAllMenuItems();
             await upsertMenuItemsInBatches(client, menuItems);
           } else if (task.entity === 'menu' && task.action === 'delete') {
             const { error } = await client
@@ -1250,13 +1234,12 @@ export async function migrateLocalDataToSupabase(): Promise<SupabaseSyncResult> 
   // Push any pending offline deletes before running full upsert migration
   await flushPendingSyncQueue();
 
-  const [rawOrders, rawMenu, settingsSnapshot] = await Promise.all([
-    AsyncStorage.getItem(ORDERS_CACHE_KEY),
-    AsyncStorage.getItem(MENU_CACHE_KEY),
+  const [rawLocalOrders, storedMenu, settingsSnapshot] = await Promise.all([
+    dbGetAllOrders(),
+    dbGetAllMenuItems(),
     readLocalSettingsSnapshot(),
   ]);
 
-  const rawLocalOrders = parseOrdersJson(rawOrders);
   // Normalize any historical completed orders with stale pending/missing paymentStatus
   // without altering totals or timestamps before upserting to Supabase.
   let didNormalizeLocal = false;
@@ -1290,9 +1273,9 @@ export async function migrateLocalDataToSupabase(): Promise<SupabaseSyncResult> 
   });
 
   if (didNormalizeLocal) {
-    await AsyncStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(localOrders));
+    await dbReplaceAllOrders(localOrders);
   }
-  let localMenu = parseMenuArrayJson(rawMenu);
+  let localMenu = storedMenu;
   if (localMenu.length === 0) {
     localMenu = (defaultMenuSeed as MenuItem[]).map((m) =>
       withSyncedAvailability(m)
@@ -1410,9 +1393,9 @@ export async function pullAndMergeFromSupabase(): Promise<SupabaseSyncResult | n
       let mergedMenuCount = 0;
 
       await withStorageLock(async () => {
-        const [rawLocalOrders, rawLocalMenu, queue] = await Promise.all([
-          AsyncStorage.getItem(ORDERS_CACHE_KEY),
-          AsyncStorage.getItem(MENU_CACHE_KEY),
+        const [localOrders, localMenu, queue] = await Promise.all([
+          dbGetAllOrders(),
+          dbGetAllMenuItems(),
           readPendingQueueUnsafe(),
         ]);
 
@@ -1427,7 +1410,7 @@ export async function pullAndMergeFromSupabase(): Promise<SupabaseSyncResult | n
             .map((t) => t.recordId)
         );
 
-        const localOrders = parseOrdersJson(rawLocalOrders);
+        const rawLocalOrders = JSON.stringify(localOrders);
         const filteredCloudOrders = cloudOrders.filter(
           (o) => !pendingOrderDeleteIds.has(o.id)
         );
@@ -1436,11 +1419,10 @@ export async function pullAndMergeFromSupabase(): Promise<SupabaseSyncResult | n
 
         const serializedMergedOrders = JSON.stringify(mergedOrders);
         if (mergedOrders.length > 0 && serializedMergedOrders !== rawLocalOrders) {
-          await AsyncStorage.setItem(ORDERS_CACHE_KEY, serializedMergedOrders);
+          await dbReplaceAllOrders(mergedOrders);
           ordersChanged = true;
         }
 
-        const localMenu = parseMenuArrayJson(rawLocalMenu);
         const mergedMenuResult = mergeMenuArrays(
           localMenu,
           cloudMenuRows,
@@ -1449,10 +1431,7 @@ export async function pullAndMergeFromSupabase(): Promise<SupabaseSyncResult | n
         mergedMenuCount = mergedMenuResult.items.length;
 
         if (mergedMenuResult.changed) {
-          await AsyncStorage.setItem(
-            MENU_CACHE_KEY,
-            JSON.stringify(mergedMenuResult.items)
-          );
+          await dbReplaceAllMenuItems(mergedMenuResult.items);
           menuChanged = true;
         }
 
@@ -1512,15 +1491,15 @@ async function handleRealtimeOrderEvent(
   let didChange = false;
 
   await withStorageLock(async () => {
-    const rawLocalOrders = await AsyncStorage.getItem(ORDERS_CACHE_KEY);
-    const localOrders = parseOrdersJson(rawLocalOrders);
+    const localOrders = await dbGetAllOrders();
+    const rawLocalOrders = JSON.stringify(localOrders);
 
     if (eventType === 'DELETE') {
       const deletedId = typeof oldRow?.id === 'string' ? oldRow.id : null;
       if (!deletedId) return;
       const filtered = localOrders.filter((o) => o.id !== deletedId);
       if (filtered.length !== localOrders.length) {
-        await AsyncStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(filtered));
+        await dbReplaceAllOrders(filtered);
         didChange = true;
       }
       return;
@@ -1533,7 +1512,7 @@ async function handleRealtimeOrderEvent(
     const merged = mergeOrderArrays(localOrders, [incomingOrder]);
     const serialized = JSON.stringify(merged);
     if (serialized !== rawLocalOrders) {
-      await AsyncStorage.setItem(ORDERS_CACHE_KEY, serialized);
+      await dbReplaceAllOrders(merged);
       didChange = true;
     }
   });
@@ -1554,15 +1533,15 @@ async function handleRealtimeMenuEvent(
   let didChange = false;
 
   await withStorageLock(async () => {
-    const rawLocalMenu = await AsyncStorage.getItem(MENU_CACHE_KEY);
-    const localMenu = parseMenuArrayJson(rawLocalMenu);
+    const localMenu = await dbGetAllMenuItems();
+    const rawLocalMenu = JSON.stringify(localMenu);
 
     if (eventType === 'DELETE') {
       const deletedId = typeof oldRow?.id === 'string' ? oldRow.id : null;
       if (!deletedId) return;
       const filtered = localMenu.filter((item) => item.id !== deletedId);
       if (filtered.length !== localMenu.length) {
-        await AsyncStorage.setItem(MENU_CACHE_KEY, JSON.stringify(filtered));
+        await dbReplaceAllMenuItems(filtered);
         didChange = true;
       }
       const datesMap = await readSoldOutDatesUnsafe();
@@ -1606,7 +1585,7 @@ async function handleRealtimeMenuEvent(
 
     const serialized = JSON.stringify(updated);
     if (serialized !== rawLocalMenu) {
-      await AsyncStorage.setItem(MENU_CACHE_KEY, serialized);
+      await dbReplaceAllMenuItems(updated);
       didChange = true;
     }
 

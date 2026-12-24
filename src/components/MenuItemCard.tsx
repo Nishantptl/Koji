@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, Image, StyleSheet, StyleProp, ViewStyle }
 import { Plus, Minus, Utensils, Ban, PauseCircle } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { MenuItem } from '../types';
+import { getMenuItemImage } from '../data/menuImages';
 import { getMenuItemAvailabilityStatus } from '../services/orderMerge';
 import { VegBadge } from './VegBadge';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
@@ -36,6 +37,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
   const isSoldOut = availabilityStatus === 'sold_out';
   const isOffMenu = availabilityStatus === 'off_menu';
   const [imageError, setImageError] = useState(false);
+  const imageSource = useMemo(() => getMenuItemImage(item), [item]);
 
   const handleMinus = (e: any) => {
     e.stopPropagation?.();
@@ -77,11 +79,11 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
     <View style={styles.contentRow}>
       {/* Left Column: Dish photo thumbnail (square with rounded corners, 56x56) */}
       <View style={styles.thumbnailWrapper}>
-        {item.imageUrl && !imageError ? (
+        {imageSource && !imageError ? (
           <Image
-            source={{ uri: item.imageUrl }}
+            source={imageSource}
             style={styles.thumbnail}
-            resizeMode="cover"
+            resizeMode="contain"
             onError={() => setImageError(true)}
           />
         ) : (

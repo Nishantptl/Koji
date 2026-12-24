@@ -5,8 +5,9 @@
     "price": 400,
     "category": "Sushi",
     "isVeg": true,
-    "description": "Avocado, Cucumber, Scallion (fresh - mild)",
-    "imageUrl": "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=300&q=80"
+    "description": "Avocado, Cucumber, Scallion",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "sushi-2",
@@ -14,8 +15,9 @@
     "price": 400,
     "category": "Sushi",
     "isVeg": true,
-    "description": "Crispy corn Tikki, Scallion, Cheddar cheese (Crispy - Cheesy - Fresh)",
-    "imageUrl": "https://images.unsplash.com/photo-1617196034796-73dfa7b1fd56?w=300&q=80"
+    "description": "Crispy corn Tikki, Scallion, Cheddar cheese",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "sushi-3",
@@ -23,8 +25,9 @@
     "price": 550,
     "category": "Sushi",
     "isVeg": true,
-    "description": "Golden, crispy tempura veggies wrapped in sushi rice with fresh greens and a delicious crunch in every bite (Crispy - Cheesy - Fresh)",
-    "imageUrl": "https://images.unsplash.com/photo-1611143669185-af224c5e3252?w=300&q=80"
+    "description": "Sweet Potato, Carrot, Tobiko",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "sushi-4",
@@ -32,8 +35,9 @@
     "price": 400,
     "category": "Sushi",
     "isVeg": false,
-    "description": "Crispy chicken, Scallion, Bell pepper (Crispy - Juicy)",
-    "imageUrl": "https://images.unsplash.com/photo-1611143669185-af224c5e3252?w=300&q=80"
+    "description": "Crispy chicken, Scallion, Bell pepper",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "sushi-5",
@@ -41,89 +45,189 @@
     "price": 550,
     "category": "Sushi",
     "isVeg": false,
-    "description": "A bold fusion of juicy chicken, spicy black bean sauce and fresh crunch in every bite (Spicy - Umami - Juicy)",
-    "imageUrl": "https://images.unsplash.com/photo-1611143669185-af224c5e3252?w=300&q=80"
+    "description": "Spicy chicken, Scallion, Bell pepper",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "sushi-6",
-    "name": "Prawn Tempura",
+    "name": "Crispy Prawn Uramaki",
     "price": 500,
     "category": "Sushi",
     "isVeg": false,
-    "description": "Tempura Prawn, Cream cheese, tobiko (crunchy - umami)",
-    "imageUrl": "https://images.unsplash.com/photo-1563245372-f21724e3856d?w=300&q=80"
+    "description": "Crispy prawns, Tobiko",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "sushi-7",
-    "name": "California Crab",
+    "name": "California Crab Roll",
     "price": 500,
     "category": "Sushi",
     "isVeg": false,
-    "description": "Crab, cucumber, tobiko (fresh - mild)",
-    "imageUrl": "https://images.unsplash.com/photo-1553621042-f6e147245754?w=300&q=80"
+    "description": "Crab stick, Scallion, Cucumber",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "sushi-8",
-    "name": "Double Salmon Roll",
+    "name": "Double Salmon",
     "price": 999,
     "category": "Sushi",
     "isVeg": false,
-    "description": "Smoked salmon - cream cheese - sweet soy (smoky - rich)",
-    "imageUrl": "https://images.unsplash.com/photo-1617196034183-421b4917c92d?w=300&q=80"
+    "description": "Smoked salmon, cream cheese",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "wok-1",
-    "name": "Gochujang (Veg)",
-    "price": 300,
-    "category": "Wok & Crisp",
-    "isVeg": true,
-    "description": "Crispy bites coated in a Korean-style sweet spicy gochujang glaze",
-    "imageUrl": "https://images.unsplash.com/photo-1525755662778-989d0524087e?w=300&q=80"
-  },
-  {
-    "id": "wok-2",
-    "name": "Gochujang (Chicken)",
-    "price": 300,
-    "category": "Wok & Crisp",
-    "isVeg": false,
-    "description": "Crispy chicken bites coated in a Korean-style sweet spicy gochujang glaze",
-    "imageUrl": "https://images.unsplash.com/photo-1567620832903-9fc6debc209f?w=300&q=80"
-  },
-  {
-    "id": "wok-3",
-    "name": "Bang Bang (Veg)",
+    "name": "Bang Bang (Paneer)",
     "price": 350,
     "category": "Wok & Crisp",
     "isVeg": true,
-    "description": "Crispy bites tossed in a creamy, mildly spicy bang bang sauce",
-    "imageUrl": "https://images.unsplash.com/photo-1541696432-82c6da8ce7bf?w=300&q=80"
+    "description": "Crispy cottage cheese bites tossed in a sweet & spicy bang bang sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
-    "id": "wok-4",
+    "id": "wok-2",
     "name": "Bang Bang (Chicken)",
     "price": 350,
     "category": "Wok & Crisp",
     "isVeg": false,
-    "description": "Crispy chicken bites tossed in a creamy, mildly spicy bang bang sauce",
-    "imageUrl": "https://images.unsplash.com/photo-1626645738196-c2a7c87a8f58?w=300&q=80"
+    "description": "Crispy chicken bites tossed in a sweet & spicy bang bang sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-3",
+    "name": "Bang Bang (Prawn)",
+    "price": 499,
+    "category": "Wok & Crisp",
+    "isVeg": false,
+    "description": "Crispy prawn bites tossed in a sweet & spicy bang bang sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-4",
+    "name": "Gochujang (Paneer)",
+    "price": 350,
+    "category": "Wok & Crisp",
+    "isVeg": true,
+    "description": "Crispy cottage cheese bites coated in a Korean-style spicy gochujang glaze.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "wok-5",
-    "name": "Kung Pao (Veg)",
-    "price": 380,
+    "name": "Gochujang (Chicken)",
+    "price": 350,
     "category": "Wok & Crisp",
-    "isVeg": true,
-    "description": "Wok-tossed with dried chili, vegetables, peanuts and Kung Pao sauce",
-    "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?w=300&q=80"
+    "isVeg": false,
+    "description": "Crispy chicken bites coated in a Korean-style spicy gochujang glaze.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "wok-6",
+    "name": "Gochujang (Prawn)",
+    "price": 499,
+    "category": "Wok & Crisp",
+    "isVeg": false,
+    "description": "Crispy prawn bites coated in a Korean-style spicy gochujang glaze.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-7",
+    "name": "Kung Pao (Paneer)",
+    "price": 380,
+    "category": "Wok & Crisp",
+    "isVeg": true,
+    "description": "Wok-tossed cottage cheese with dried chilli, vegetables, peanuts and Kung Pao sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-8",
     "name": "Kung Pao (Chicken)",
     "price": 380,
     "category": "Wok & Crisp",
     "isVeg": false,
-    "description": "Wok-tossed chicken with dried chili, vegetables, peanuts and Kung Pao sauce",
-    "imageUrl": "https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=300&q=80"
+    "description": "Wok-tossed chicken with dried chilli, vegetables, peanuts and Kung Pao sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-9",
+    "name": "Kung Pao (Prawn)",
+    "price": 480,
+    "category": "Wok & Crisp",
+    "isVeg": false,
+    "description": "Wok-tossed prawns with dried chilli, vegetables, peanuts and Kung Pao sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-10",
+    "name": "Dragon (Paneer)",
+    "price": 370,
+    "category": "Wok & Crisp",
+    "isVeg": true,
+    "description": "Crispy wok-tossed cottage cheese with vegetables in a bold, spicy Dragon sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-11",
+    "name": "Dragon (Chicken)",
+    "price": 370,
+    "category": "Wok & Crisp",
+    "isVeg": false,
+    "description": "Crispy wok-tossed chicken with vegetables in a bold, spicy Dragon sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-12",
+    "name": "Dragon (Prawn)",
+    "price": 470,
+    "category": "Wok & Crisp",
+    "isVeg": false,
+    "description": "Crispy wok-tossed prawns with vegetables in a bold, spicy Dragon sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-13",
+    "name": "Honey Chilly (Paneer)",
+    "price": 370,
+    "category": "Wok & Crisp",
+    "isVeg": true,
+    "description": "Wok-tossed cottage cheese in a sweet, spicy honeychilli oyster glaze.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-14",
+    "name": "Honey Chilly (Chicken)",
+    "price": 370,
+    "category": "Wok & Crisp",
+    "isVeg": false,
+    "description": "Wok-tossed chicken in a sweet, spicy honeychilli oyster glaze.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "wok-15",
+    "name": "Honey Chilly (Prawn)",
+    "price": 480,
+    "category": "Wok & Crisp",
+    "isVeg": false,
+    "description": "Wok-tossed prawns in a sweet, spicy honeychilli oyster glaze.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "rice-1",
@@ -131,79 +235,188 @@
     "price": 280,
     "category": "Rice & Noodles",
     "isVeg": true,
-    "description": "Wok-tossed rice with fresh vegetables, aromatics and Asian seasoning",
-    "imageUrl": "https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=300&q=80"
+    "description": "Wok-tossed rice with fresh vegetables, aromatics and Asian seasoning.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "rice-2",
     "name": "Fried Rice (Chicken)",
-    "price": 300,
+    "price": 350,
     "category": "Rice & Noodles",
     "isVeg": false,
-    "description": "Wok-tossed rice with tender chicken, aromatics and Asian seasoning",
-    "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?w=300&q=80"
+    "description": "Wok-tossed rice with chicken, fresh vegetables, aromatics and Asian seasoning.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "rice-3",
-    "name": "Burnt Garlic Rice (Veg)",
-    "price": 300,
+    "name": "Fried Rice (Prawn)",
+    "price": 400,
     "category": "Rice & Noodles",
-    "isVeg": true,
-    "description": "Fragrant rice tossed with roasted garlic, vegetables and light Asian seasoning",
-    "imageUrl": "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300&q=80"
+    "isVeg": false,
+    "description": "Wok-tossed rice with prawns, fresh vegetables, aromatics and Asian seasoning.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "rice-4",
+    "name": "Schezwan Rice (Veg)",
+    "price": 280,
+    "category": "Rice & Noodles",
+    "isVeg": true,
+    "description": "Wok-tossed rice with chilli, vegetables and a bold, spicy sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "rice-5",
+    "name": "Schezwan Rice (Chicken)",
+    "price": 350,
+    "category": "Rice & Noodles",
+    "isVeg": false,
+    "description": "Wok-tossed rice with chicken, chilli, vegetables and a bold, spicy sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "rice-6",
+    "name": "Schezwan Rice (Prawn)",
+    "price": 400,
+    "category": "Rice & Noodles",
+    "isVeg": false,
+    "description": "Wok-tossed rice with prawns, chilli, vegetables and a bold, spicy sauce.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "rice-7",
+    "name": "Burnt Garlic Rice (Veg)",
+    "price": 280,
+    "category": "Rice & Noodles",
+    "isVeg": true,
+    "description": "Fragrant rice tossed with roasted garlic, vegetables and light Asian seasoning.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "rice-8",
     "name": "Burnt Garlic Rice (Chicken)",
     "price": 350,
     "category": "Rice & Noodles",
     "isVeg": false,
-    "description": "Fragrant rice tossed with roasted garlic, chicken and light Asian seasoning",
-    "imageUrl": "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300&q=80"
+    "description": "Fragrant rice tossed with chicken, roasted garlic, vegetables and light Asian seasoning.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
-    "id": "noodles-1",
+    "id": "rice-9",
+    "name": "Burnt Garlic Rice (Prawn)",
+    "price": 400,
+    "category": "Rice & Noodles",
+    "isVeg": false,
+    "description": "Fragrant rice tossed with prawns, roasted garlic, vegetables and light Asian seasoning.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "rice-10",
     "name": "Chilli Garlic Noodles (Veg)",
     "price": 300,
     "category": "Rice & Noodles",
     "isVeg": true,
-    "description": "Smoky wok-tossed noodles with aromatic garlic, fresh chili and bold Asian flavours",
-    "imageUrl": "https://images.unsplash.com/photo-1585032226651-759b368d7246?w=300&q=80"
+    "description": "Smoky wok-tossed noodles with aromatic garlic, fresh chilli and bold Asian flavours.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
-    "id": "noodles-2",
+    "id": "rice-11",
     "name": "Chilli Garlic Noodles (Chicken)",
     "price": 350,
     "category": "Rice & Noodles",
     "isVeg": false,
-    "description": "Smoky wok-tossed noodles with chicken, aromatic garlic, fresh chili and bold Asian flavours",
-    "imageUrl": "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=300&q=80"
+    "description": "Smoky wok-tossed noodles with chicken, aromatic garlic, fresh chilli and bold Asian flavours.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "rice-12",
+    "name": "Chilli Garlic Noodles (Prawn)",
+    "price": 400,
+    "category": "Rice & Noodles",
+    "isVeg": false,
+    "description": "Smoky wok-tossed noodles with prawns, aromatic garlic, fresh chilli and bold Asian flavours.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "rice-13",
+    "name": "Hakka Noodles (Veg)",
+    "price": 300,
+    "category": "Rice & Noodles",
+    "isVeg": true,
+    "description": "Classic wok-tossed noodles with fresh vegetables and Asian seasoning.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "rice-14",
+    "name": "Hakka Noodles (Chicken)",
+    "price": 350,
+    "category": "Rice & Noodles",
+    "isVeg": false,
+    "description": "Classic wok-tossed noodles with chicken, fresh vegetables and Asian seasoning.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "rice-15",
+    "name": "Hakka Noodles (Prawn)",
+    "price": 400,
+    "category": "Rice & Noodles",
+    "isVeg": false,
+    "description": "Classic wok-tossed noodles with prawns, fresh vegetables and Asian seasoning.",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
     "id": "mocktail-1",
+    "name": "Condiments Highball",
+    "price": 220,
+    "category": "Mocktail",
+    "isVeg": true,
+    "description": "Ginger Ale, Pickled Ginger, Wasabi, Soy, Lime",
+    "isAvailable": true,
+    "availabilityStatus": "available"
+  },
+  {
+    "id": "mocktail-2",
     "name": "Green Apple Yuzu",
     "price": 220,
     "category": "Mocktail",
     "isVeg": true,
-    "description": "Green Apple Yuzu Citrus Soda",
-    "imageUrl": "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?w=300&q=80"
+    "description": "Green Apple, Yuzu, Citrus, Soda",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
-    "id": "mocktail-2",
+    "id": "mocktail-3",
     "name": "Diet Coke",
     "price": 50,
     "category": "Mocktail",
     "isVeg": true,
-    "description": "Chilled 300ml Diet Coke can",
-    "imageUrl": "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=300&q=80"
+    "description": "Chilled Diet Coke can",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   },
   {
-    "id": "mocktail-3",
+    "id": "mocktail-4",
     "name": "Water Bottle",
     "price": 30,
     "category": "Mocktail",
     "isVeg": true,
-    "description": "Chilled packaged mineral water (500ml)",
-    "imageUrl": "https://images.unsplash.com/photo-1548839140-29a749e1bc4e?w=300&q=80"
+    "description": "Packaged drinking water",
+    "isAvailable": true,
+    "availabilityStatus": "available"
   }
 ]
