@@ -30,52 +30,9 @@ import { dbGetAllMenuItems, dbReplaceAllMenuItems } from './database';
 export const normalizeSavedMenuOrder = (
   items: MenuItem[]
 ): { items: MenuItem[]; changed: boolean } => {
-  let working = [...items];
-
-  // 1. Ensure all Veg Sushi items sit before Non-Veg Sushi items (preserving relative order in each group)
-  const sushiIndices: number[] = [];
-  const sushiItems: MenuItem[] = [];
-  for (let i = 0; i < working.length; i++) {
-    if (normalizeMenuCategory(working[i].category) === 'sushi') {
-      sushiIndices.push(i);
-      sushiItems.push(working[i]);
-    }
-  }
-
-  if (sushiItems.length > 0) {
-    const orderedSushi = [
-      ...sushiItems.filter((item) => item.isVeg === true),
-      ...sushiItems.filter((item) => item.isVeg !== true),
-    ];
-    sushiIndices.forEach((slotIdx, idx) => {
-      working[slotIdx] = orderedSushi[idx];
-    });
-  }
-
-  // 2. For other categories, relocate previously appended custom Veg dishes (`dish_*`)
-  // immediately after the last Veg item in their category while leaving seed pairs untouched.
-  const customVegDishesToRelocate: MenuItem[] = [];
-  working = working.filter((item) => {
-    const isCustomVegOutsideSushi =
-      item.id.startsWith('dish_') &&
-      item.isVeg === true &&
-      normalizeMenuCategory(item.category) !== 'sushi';
-    if (isCustomVegOutsideSushi) {
-      customVegDishesToRelocate.push(item);
-      return false;
-    }
-    return true;
-  });
-
-  for (const dish of customVegDishesToRelocate) {
-    working = insertMenuItemInCategoryOrder(working, dish);
-  }
-
-  const changed =
-    working.length !== items.length ||
-    working.some((item, idx) => item.id !== items[idx]?.id);
-
-  return { items: working, changed };
+  // Preserve exact menu.json / sortOrder sequence (variants grouped together).
+  // Do NOT forcibly re-sort Veg items before Non-Veg items.
+  return { items, changed: false };
 };
 
 /**
@@ -127,6 +84,25 @@ export const getMenuItems = async (): Promise<MenuItem[]> => {
 
       if (shouldPersist) {
         await dbReplaceAllMenuItems(existingItems);
+      }
+
+      const seedOrderById = new Map<string, number>();
+      (defaultMenuSeed as MenuItem[]).forEach((seed, idx) => {
+        seedOrderById.set(
+          seed.id,
+          typeof seed.sortOrder === 'number' ? seed.sortOrder : idx + 1
+        );
+      });
+
+      const hasExplicitSortOrder = existingItems.some(
+        (item) => typeof item.sortOrder === 'number'
+      );
+      if (hasExplicitSortOrder) {
+        existingItems = [...existingItems].sort((a, b) => {
+          const orderA = a.sortOrder ?? seedOrderById.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+          const orderB = b.sortOrder ?? seedOrderById.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+          return orderA - orderB;
+        });
       }
 
       return existingItems;

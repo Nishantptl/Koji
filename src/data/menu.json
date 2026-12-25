@@ -7,7 +7,8 @@
     "isVeg": true,
     "description": "Avocado, Cucumber, Scallion",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 1
   },
   {
     "id": "sushi-2",
@@ -17,7 +18,8 @@
     "isVeg": true,
     "description": "Crispy corn Tikki, Scallion, Cheddar cheese",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 2
   },
   {
     "id": "sushi-3",
@@ -27,7 +29,8 @@
     "isVeg": true,
     "description": "Sweet Potato, Carrot, Tobiko",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 3
   },
   {
     "id": "sushi-4",
@@ -37,7 +40,8 @@
     "isVeg": false,
     "description": "Crispy chicken, Scallion, Bell pepper",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 4
   },
   {
     "id": "sushi-5",
@@ -47,7 +51,8 @@
     "isVeg": false,
     "description": "Spicy chicken, Scallion, Bell pepper",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 5
   },
   {
     "id": "sushi-6",
@@ -57,7 +62,8 @@
     "isVeg": false,
     "description": "Crispy prawns, Tobiko",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 6
   },
   {
     "id": "sushi-7",
@@ -67,7 +73,8 @@
     "isVeg": false,
     "description": "Crab stick, Scallion, Cucumber",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 7
   },
   {
     "id": "sushi-8",
@@ -77,7 +84,8 @@
     "isVeg": false,
     "description": "Smoked salmon, cream cheese",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 8
   },
   {
     "id": "wok-1",
@@ -87,7 +95,8 @@
     "isVeg": true,
     "description": "Crispy cottage cheese bites tossed in a sweet & spicy bang bang sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 9
   },
   {
     "id": "wok-2",
@@ -97,7 +106,8 @@
     "isVeg": false,
     "description": "Crispy chicken bites tossed in a sweet & spicy bang bang sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 10
   },
   {
     "id": "wok-3",
@@ -107,7 +117,8 @@
     "isVeg": false,
     "description": "Crispy prawn bites tossed in a sweet & spicy bang bang sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 11
   },
   {
     "id": "wok-4",
@@ -117,7 +128,8 @@
     "isVeg": true,
     "description": "Crispy cottage cheese bites coated in a Korean-style spicy gochujang glaze.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 12
   },
   {
     "id": "wok-5",
@@ -127,7 +139,8 @@
     "isVeg": false,
     "description": "Crispy chicken bites coated in a Korean-style spicy gochujang glaze.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 13
   },
   {
     "id": "wok-6",
@@ -137,7 +150,8 @@
     "isVeg": false,
     "description": "Crispy prawn bites coated in a Korean-style spicy gochujang glaze.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 14
   },
   {
     "id": "wok-7",
@@ -147,7 +161,8 @@
     "isVeg": true,
     "description": "Wok-tossed cottage cheese with dried chilli, vegetables, peanuts and Kung Pao sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 15
   },
   {
     "id": "wok-8",
@@ -157,7 +172,8 @@
     "isVeg": false,
     "description": "Wok-tossed chicken with dried chilli, vegetables, peanuts and Kung Pao sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 16
   },
   {
     "id": "wok-9",
@@ -167,7 +183,8 @@
     "isVeg": false,
     "description": "Wok-tossed prawns with dried chilli, vegetables, peanuts and Kung Pao sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 17
   },
   {
     "id": "wok-10",
@@ -177,7 +194,8 @@
     "isVeg": true,
     "description": "Crispy wok-tossed cottage cheese with vegetables in a bold, spicy Dragon sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 18
   },
   {
     "id": "wok-11",
@@ -187,7 +205,8 @@
     "isVeg": false,
     "description": "Crispy wok-tossed chicken with vegetables in a bold, spicy Dragon sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 19
   },
   {
     "id": "wok-12",
@@ -197,7 +216,8 @@
     "isVeg": false,
     "description": "Crispy wok-tossed prawns with vegetables in a bold, spicy Dragon sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 20
   },
   {
     "id": "wok-13",
@@ -207,7 +227,8 @@
     "isVeg": true,
     "description": "Wok-tossed cottage cheese in a sweet, spicy honeychilli oyster glaze.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 21
   },
   {
     "id": "wok-14",
@@ -217,7 +238,8 @@
     "isVeg": false,
     "description": "Wok-tossed chicken in a sweet, spicy honeychilli oyster glaze.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 22
   },
   {
     "id": "wok-15",
@@ -227,7 +249,8 @@
     "isVeg": false,
     "description": "Wok-tossed prawns in a sweet, spicy honeychilli oyster glaze.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 23
   },
   {
     "id": "rice-1",
@@ -237,7 +260,8 @@
     "isVeg": true,
     "description": "Wok-tossed rice with fresh vegetables, aromatics and Asian seasoning.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 24
   },
   {
     "id": "rice-2",
@@ -247,7 +271,8 @@
     "isVeg": false,
     "description": "Wok-tossed rice with chicken, fresh vegetables, aromatics and Asian seasoning.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 25
   },
   {
     "id": "rice-3",
@@ -257,7 +282,8 @@
     "isVeg": false,
     "description": "Wok-tossed rice with prawns, fresh vegetables, aromatics and Asian seasoning.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 26
   },
   {
     "id": "rice-4",
@@ -267,7 +293,8 @@
     "isVeg": true,
     "description": "Wok-tossed rice with chilli, vegetables and a bold, spicy sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 27
   },
   {
     "id": "rice-5",
@@ -277,7 +304,8 @@
     "isVeg": false,
     "description": "Wok-tossed rice with chicken, chilli, vegetables and a bold, spicy sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 28
   },
   {
     "id": "rice-6",
@@ -287,7 +315,8 @@
     "isVeg": false,
     "description": "Wok-tossed rice with prawns, chilli, vegetables and a bold, spicy sauce.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 29
   },
   {
     "id": "rice-7",
@@ -297,7 +326,8 @@
     "isVeg": true,
     "description": "Fragrant rice tossed with roasted garlic, vegetables and light Asian seasoning.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 30
   },
   {
     "id": "rice-8",
@@ -307,7 +337,8 @@
     "isVeg": false,
     "description": "Fragrant rice tossed with chicken, roasted garlic, vegetables and light Asian seasoning.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 31
   },
   {
     "id": "rice-9",
@@ -317,7 +348,8 @@
     "isVeg": false,
     "description": "Fragrant rice tossed with prawns, roasted garlic, vegetables and light Asian seasoning.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 32
   },
   {
     "id": "rice-10",
@@ -327,7 +359,8 @@
     "isVeg": true,
     "description": "Smoky wok-tossed noodles with aromatic garlic, fresh chilli and bold Asian flavours.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 33
   },
   {
     "id": "rice-11",
@@ -337,7 +370,8 @@
     "isVeg": false,
     "description": "Smoky wok-tossed noodles with chicken, aromatic garlic, fresh chilli and bold Asian flavours.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 34
   },
   {
     "id": "rice-12",
@@ -347,7 +381,8 @@
     "isVeg": false,
     "description": "Smoky wok-tossed noodles with prawns, aromatic garlic, fresh chilli and bold Asian flavours.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 35
   },
   {
     "id": "rice-13",
@@ -357,7 +392,8 @@
     "isVeg": true,
     "description": "Classic wok-tossed noodles with fresh vegetables and Asian seasoning.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 36
   },
   {
     "id": "rice-14",
@@ -367,7 +403,8 @@
     "isVeg": false,
     "description": "Classic wok-tossed noodles with chicken, fresh vegetables and Asian seasoning.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 37
   },
   {
     "id": "rice-15",
@@ -377,7 +414,8 @@
     "isVeg": false,
     "description": "Classic wok-tossed noodles with prawns, fresh vegetables and Asian seasoning.",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 38
   },
   {
     "id": "mocktail-1",
@@ -387,7 +425,8 @@
     "isVeg": true,
     "description": "Ginger Ale, Pickled Ginger, Wasabi, Soy, Lime",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 39
   },
   {
     "id": "mocktail-2",
@@ -397,7 +436,8 @@
     "isVeg": true,
     "description": "Green Apple, Yuzu, Citrus, Soda",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 40
   },
   {
     "id": "mocktail-3",
@@ -407,7 +447,8 @@
     "isVeg": true,
     "description": "Chilled Diet Coke can",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 41
   },
   {
     "id": "mocktail-4",
@@ -417,6 +458,7 @@
     "isVeg": true,
     "description": "Packaged drinking water",
     "isAvailable": true,
-    "availabilityStatus": "available"
+    "availabilityStatus": "available",
+    "sortOrder": 42
   }
 ]

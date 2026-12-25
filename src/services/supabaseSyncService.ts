@@ -416,6 +416,10 @@ export function menuItemToSupabaseRow(
   fallbackUpdatedAt?: string
 ): Record<string, unknown> {
   const availabilityStatus = getMenuItemAvailabilityStatus(item);
+  const resolvedSortOrder =
+    typeof item.sortOrder === 'number' && Number.isFinite(item.sortOrder)
+      ? item.sortOrder
+      : sortOrder;
   return {
     id: item.id,
     name: item.name,
@@ -426,7 +430,7 @@ export function menuItemToSupabaseRow(
     image_url: item.imageUrl ?? null,
     is_available: availabilityStatus === 'available',
     availability_status: availabilityStatus,
-    sort_order: sortOrder,
+    sort_order: resolvedSortOrder,
     updated_at: item.updatedAt || fallbackUpdatedAt || new Date().toISOString(),
   };
 }
@@ -1042,7 +1046,7 @@ function mergeMenuArrays(
   let merged: MenuItem[] = [];
 
   for (const cloudEntry of sortedCloud) {
-    const { sortOrder: _ignored, ...cloudItem } = cloudEntry;
+    const cloudItem: MenuItem = { ...cloudEntry };
     cloudIdSet.add(cloudItem.id);
     const localMatch = localById.get(cloudItem.id);
 
@@ -1054,7 +1058,10 @@ function mergeMenuArrays(
     const localMs = toEpochMs(localMatch.updatedAt);
     const cloudMs = toEpochMs(cloudItem.updatedAt);
     if (localMs > cloudMs) {
-      merged.push(localMatch);
+      merged.push({
+        ...localMatch,
+        sortOrder: localMatch.sortOrder ?? cloudItem.sortOrder,
+      });
     } else {
       merged.push(cloudItem);
     }
@@ -1080,6 +1087,7 @@ function mergeMenuArrays(
         item.isVeg !== prev.isVeg ||
         item.isAvailable !== prev.isAvailable ||
         getMenuItemAvailabilityStatus(item) !== getMenuItemAvailabilityStatus(prev) ||
+        item.sortOrder !== prev.sortOrder ||
         item.description !== prev.description ||
         item.imageUrl !== prev.imageUrl ||
         item.updatedAt !== prev.updatedAt
@@ -1556,7 +1564,7 @@ async function handleRealtimeMenuEvent(
     const incoming = supabaseRowToMenuItem(newRow);
     if (!incoming) return;
 
-    const { sortOrder, ...menuItem } = incoming;
+    const menuItem: MenuItem = { ...incoming };
     const existingIdx = localMenu.findIndex((i) => i.id === menuItem.id);
     let updated: MenuItem[];
 
@@ -1567,20 +1575,16 @@ async function handleRealtimeMenuEvent(
       }
       updated = [...localMenu];
       updated[existingIdx] = menuItem;
-      if (
-        typeof sortOrder === 'number' &&
-        sortOrder >= 0 &&
-        sortOrder < updated.length &&
-        sortOrder !== existingIdx
-      ) {
-        const [moved] = updated.splice(existingIdx, 1);
-        updated.splice(sortOrder, 0, moved);
-      }
-    } else if (typeof sortOrder === 'number' && sortOrder >= 0 && sortOrder <= localMenu.length) {
-      updated = [...localMenu];
-      updated.splice(sortOrder, 0, menuItem);
     } else {
-      updated = insertMenuItemInCategoryOrder(localMenu, menuItem);
+      updated = [...localMenu, menuItem];
+    }
+
+    if (updated.some((item) => typeof item.sortOrder === 'number')) {
+      updated.sort(
+        (a, b) =>
+          (a.sortOrder ?? Number.MAX_SAFE_INTEGER) -
+          (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
+      );
     }
 
     const serialized = JSON.stringify(updated);

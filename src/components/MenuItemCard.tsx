@@ -3,7 +3,6 @@ import { View, Text, TouchableOpacity, Image, StyleSheet, StyleProp, ViewStyle }
 import { Plus, Minus, Utensils, Ban, PauseCircle } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { MenuItem } from '../types';
-import { getMenuItemImage } from '../data/menuImages';
 import { getMenuItemAvailabilityStatus } from '../services/orderMerge';
 import { VegBadge } from './VegBadge';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
@@ -20,7 +19,7 @@ interface MenuItemCardProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export const MenuItemCard: React.FC<MenuItemCardProps> = ({
+export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
   item,
   quantity,
   onIncrement,
@@ -36,8 +35,10 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
   const isAvailable = availabilityStatus === 'available';
   const isSoldOut = availabilityStatus === 'sold_out';
   const isOffMenu = availabilityStatus === 'off_menu';
-  const [imageError, setImageError] = useState(false);
-  const imageSource = useMemo(() => getMenuItemImage(item), [item]);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const trimmedUrl = item.imageUrl?.trim() || '';
+  const validImageUrl = /^https?:\/\//i.test(trimmedUrl) ? trimmedUrl : null;
+  const shouldShowImage = Boolean(validImageUrl && failedUrl !== validImageUrl);
 
   const handleMinus = (e: any) => {
     e.stopPropagation?.();
@@ -79,12 +80,12 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
     <View style={styles.contentRow}>
       {/* Left Column: Dish photo thumbnail (square with rounded corners, 56x56) */}
       <View style={styles.thumbnailWrapper}>
-        {imageSource && !imageError ? (
+        {shouldShowImage && validImageUrl ? (
           <Image
-            source={imageSource}
+            source={{ uri: validImageUrl }}
             style={styles.thumbnail}
-            resizeMode="contain"
-            onError={() => setImageError(true)}
+            resizeMode="cover"
+            onError={() => setFailedUrl(validImageUrl)}
           />
         ) : (
           <View style={styles.thumbnailFallback}>
@@ -223,7 +224,9 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
       {cardContent}
     </View>
   );
-};
+});
+
+MenuItemCard.displayName = 'MenuItemCard';
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({

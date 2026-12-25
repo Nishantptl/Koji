@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import {
   CartItem,
@@ -20,8 +21,10 @@ import { syncOrderDeletesToSupabase, syncOrderToSupabase } from '../supabaseSync
 import { isOrderFromToday } from './helpers';
 import {
   dbClearAllOrders,
+  dbDeleteOrders,
   dbGetAllOrders,
   dbReplaceAllOrders,
+  dbUpsertOrder,
 } from './database';
 import {
   calculateTodayToken,
@@ -166,46 +169,68 @@ const normalizeOrder = (order: any): Order => {
   };
 };
 
+const LEGACY_BACKFILL_FLAG_KEY = '@koji_legacy_payment_backfill_v1';
+let legacyBackfillPromise: Promise<number> | null = null;
+
 /**
  * One-time / startup backfill: normalizes any historical completed orders whose stored
  * `status` or `paymentStatus` stayed `'pending'` / `'Pending'` without modifying totals or timestamps.
  */
 export const runLegacyOrderPaymentBackfill = async (): Promise<number> => {
-  try {
-    const rawList = await dbGetAllOrders();
-    if (!Array.isArray(rawList) || rawList.length === 0) return 0;
-
-    const changedOrders: Order[] = [];
-    const normalizedList: Order[] = rawList.map((rawOrder: any) => {
-      const normalized = normalizeOrder(rawOrder);
-      const rawPs = String(rawOrder?.paymentStatus || '').trim().toLowerCase();
-      const rawStatus = String(rawOrder?.status || '').trim().toLowerCase();
-
-      const needsBackfill =
-        normalized.status === 'completed' &&
-        (rawStatus === 'pending' ||
-          rawPs === 'pending' ||
-          (!rawOrder?.paymentStatus && normalized.paymentStatus === 'Paid') ||
-          (normalized.isPaid && rawOrder?.isPaid !== true));
-
-      if (needsBackfill) {
-        changedOrders.push(normalized);
-      }
-      return normalized;
-    });
-
-    if (changedOrders.length > 0) {
-      await dbReplaceAllOrders(normalizedList);
-      for (const updatedOrder of changedOrders) {
-        void syncOrderToSupabase(updatedOrder);
-      }
-    }
-
-    return changedOrders.length;
-  } catch (err) {
-    console.warn('[Kōji Storage] Legacy order backfill failed:', err);
-    return 0;
+  if (legacyBackfillPromise) {
+    return legacyBackfillPromise;
   }
+
+  legacyBackfillPromise = (async () => {
+    try {
+      const alreadyDone = await AsyncStorage.getItem(LEGACY_BACKFILL_FLAG_KEY);
+      if (alreadyDone === 'true') {
+        return 0;
+      }
+
+      const rawList = await dbGetAllOrders();
+      if (!Array.isArray(rawList) || rawList.length === 0) {
+        await AsyncStorage.setItem(LEGACY_BACKFILL_FLAG_KEY, 'true');
+        return 0;
+      }
+
+      const changedOrders: Order[] = [];
+      const normalizedList: Order[] = rawList.map((rawOrder: any) => {
+        const normalized = normalizeOrder(rawOrder);
+        const rawPs = String(rawOrder?.paymentStatus || '').trim().toLowerCase();
+        const rawStatus = String(rawOrder?.status || '').trim().toLowerCase();
+
+        const needsBackfill =
+          normalized.status === 'completed' &&
+          (rawStatus === 'pending' ||
+            rawPs === 'pending' ||
+            (!rawOrder?.paymentStatus && normalized.paymentStatus === 'Paid') ||
+            (normalized.isPaid && rawOrder?.isPaid !== true));
+
+        if (needsBackfill) {
+          changedOrders.push(normalized);
+        }
+        return normalized;
+      });
+
+      if (changedOrders.length > 0) {
+        await dbReplaceAllOrders(normalizedList);
+        for (const updatedOrder of changedOrders) {
+          void syncOrderToSupabase(updatedOrder);
+        }
+      }
+
+      await AsyncStorage.setItem(LEGACY_BACKFILL_FLAG_KEY, 'true');
+      return changedOrders.length;
+    } catch (err) {
+      console.warn('[Kōji Storage] Legacy order backfill failed:', err);
+      return 0;
+    } finally {
+      legacyBackfillPromise = null;
+    }
+  })();
+
+  return legacyBackfillPromise;
 };
 
 export const getOrders = async (): Promise<Order[]> => {
@@ -343,8 +368,8 @@ export const saveOrder = async (orderData: OrderInput): Promise<Order> => {
     payments: payments.length > 0 ? payments : undefined,
   };
 
-  const updatedOrders = [newOrder, ...existingOrders];
-  await dbReplaceAllOrders(updatedOrders);
+  void existingOrders;
+  await dbUpsertOrder(newOrder);
   void syncOrderToSupabase(newOrder);
 
   try {
@@ -486,8 +511,8 @@ export const saveExpressDrinkSale = async (
     isExpressDrink: true,
   };
 
-  const updatedOrders = [newOrder, ...existingOrders];
-  await dbReplaceAllOrders(updatedOrders);
+  void existingOrders;
+  await dbUpsertOrder(newOrder);
   void syncOrderToSupabase(newOrder);
 
   try {
@@ -572,9 +597,9 @@ const persistUpdatedOrderAndSync = async (
   updatedOrders: Order[],
   changedOrderId: string
 ): Promise<void> => {
-  await dbReplaceAllOrders(updatedOrders);
   const changed = updatedOrders.find((o) => o.id === changedOrderId);
   if (changed) {
+    await dbUpsertOrder(changed);
     void syncOrderToSupabase(changed);
   }
 };
@@ -1754,7 +1779,8 @@ export const clearTodayOrders = async (): Promise<void> => {
     .filter((o) => isOrderFromToday(o.timestamp))
     .map((o) => o.id);
   const pastOrders = existingOrders.filter((o) => !isOrderFromToday(o.timestamp));
-  await dbReplaceAllOrders(pastOrders);
+  void pastOrders;
+  await dbDeleteOrders(removedIds);
   void syncOrderDeletesToSupabase(removedIds);
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);

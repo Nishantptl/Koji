@@ -10,6 +10,7 @@ export interface MenuItem {
   imageUrl?: string;
   isAvailable?: boolean;
   availabilityStatus?: AvailabilityStatus;
+  sortOrder?: number;
   updatedAt?: string;
 }
 

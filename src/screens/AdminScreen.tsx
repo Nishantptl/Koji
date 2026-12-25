@@ -453,28 +453,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     };
   }, [refreshOrders]);
 
-  // Automatically restore stale overnight sold-out dishes when Menu Management gains focus
-  useEffect(() => {
-    if (!isActive || currentView !== 'menu_manage') return;
-    let isMounted = true;
-    void resetStaleSoldOutItems()
-      .then((restoredCount) => {
-        if (isMounted && restoredCount > 0) {
-          return getMenuItems().then((items) => {
-            if (isMounted) {
-              setMenuItems(items);
-              onMenuChanged?.();
-            }
-          });
-        }
-        return undefined;
-      })
-      .catch(() => {});
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isActive, currentView, onMenuChanged]);
+  // Stale overnight sold-out restoration runs once at app startup / foreground,
+  // so opening Menu Management stays instant with zero blocking SQLite writes.
 
   const navigateTo = useCallback((view: AdminView) => {
     try {
@@ -1222,6 +1202,13 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
           m.description?.toLowerCase().includes(q)
       );
     }
+    if (list.some((item) => typeof item.sortOrder === 'number')) {
+      list = [...list].sort(
+        (a, b) =>
+          (a.sortOrder ?? Number.MAX_SAFE_INTEGER) -
+          (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
+      );
+    }
     return list;
   }, [menuItems, menuManageCategory, menuSearch]);
 
@@ -1705,6 +1692,26 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             header={customerHeaderElement}
             empty={customerEmptyElement}
           />
+        ) : currentView === 'menu_manage' ? (
+          <MenuManageView
+            isTablet={isTablet}
+            colors={colors}
+            styles={styles}
+            menuSearch={menuSearch}
+            onChangeMenuSearch={setMenuSearch}
+            onResetMenu={handleResetMenu}
+            onOpenCreateDish={handleOpenCreateDish}
+            soldOutCount={soldOutCount}
+            isResettingSoldOut={isResettingSoldOut}
+            onResetAllSoldOut={handleResetAllSoldOut}
+            dynamicCategories={dynamicCategories}
+            menuManageCategory={menuManageCategory}
+            onSelectCategory={setMenuManageCategory}
+            filteredMenuItems={filteredMenuItems}
+            onOpenEdit={handleOpenEdit}
+            onDeleteDish={handleDeleteDish}
+            onSetAvailabilityStatus={handleSetAvailabilityStatus}
+          />
         ) : (
           <ScrollView
             style={styles.scrollArea}
@@ -1951,30 +1958,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             )}
 
             {/* ========================================================= */}
-            {/* ========================================================= */}
-            {/* VIEW 2: MENU MANAGEMENT SUB-SCREEN                        */}
-            {/* ========================================================= */}
-            {currentView === 'menu_manage' && (
-              <MenuManageView
-                isTablet={isTablet}
-                colors={colors}
-                styles={styles}
-                menuSearch={menuSearch}
-                onChangeMenuSearch={setMenuSearch}
-                onResetMenu={handleResetMenu}
-                onOpenCreateDish={handleOpenCreateDish}
-                soldOutCount={soldOutCount}
-                isResettingSoldOut={isResettingSoldOut}
-                onResetAllSoldOut={handleResetAllSoldOut}
-                dynamicCategories={dynamicCategories}
-                menuManageCategory={menuManageCategory}
-                onSelectCategory={setMenuManageCategory}
-                filteredMenuItems={filteredMenuItems}
-                onOpenEdit={handleOpenEdit}
-                onDeleteDish={handleDeleteDish}
-                onSetAvailabilityStatus={handleSetAvailabilityStatus}
-              />
-            )}
+            {/* Menu Management renders as a top-level virtualized FlatList above */}
 
             {/* ========================================================= */}
             {/* VIEW 4: EXPORT REPORTS SUB-SCREEN                         */}

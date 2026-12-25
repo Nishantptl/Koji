@@ -3,6 +3,7 @@ import {
   View,
   Text,
   FlatList,
+  Platform,
   TouchableOpacity,
   TextInput,
   StyleSheet,
@@ -390,6 +391,14 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
           item.name.toLowerCase().includes(q) ||
           item.description?.toLowerCase().includes(q) ||
           item.category.toLowerCase().includes(q)
+      );
+    }
+
+    if (items.some((item) => typeof item.sortOrder === 'number')) {
+      items = [...items].sort(
+        (a, b) =>
+          (a.sortOrder ?? Number.MAX_SAFE_INTEGER) -
+          (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
       );
     }
 
@@ -824,6 +833,35 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
   // =========================================================================
   // TABLET POS WORKSTATION (2-PANE SPLIT VIEW for width >= 768px)
   // =========================================================================
+  const menuKeyExtractor = useCallback((item: MenuItem) => item.id, []);
+
+  const renderTabletMenuItem = useCallback(
+    ({ item }: { item: MenuItem }) => (
+      <MenuItemCard
+        item={item}
+        quantity={cart[item.id]?.quantity || 0}
+        onIncrement={handleIncrement}
+        onDecrement={handleDecrement}
+        onOffMenuPress={handleOffMenuPress}
+        style={styles.tabletMenuItem}
+      />
+    ),
+    [cart, handleIncrement, handleDecrement, handleOffMenuPress, styles.tabletMenuItem]
+  );
+
+  const renderPhoneMenuItem = useCallback(
+    ({ item }: { item: MenuItem }) => (
+      <MenuItemCard
+        item={item}
+        quantity={cart[item.id]?.quantity || 0}
+        onIncrement={handleIncrement}
+        onDecrement={handleDecrement}
+        onOffMenuPress={handleOffMenuPress}
+      />
+    ),
+    [cart, handleIncrement, handleDecrement, handleOffMenuPress]
+  );
+
   if (isTablet) {
     return (
       <View style={[styles.container, styles.tabletContainer]}>
@@ -845,19 +883,14 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
           <FlatList
             key="tablet-menu-grid"
             data={filteredItems}
-            keyExtractor={(item) => item.id}
+            keyExtractor={menuKeyExtractor}
             numColumns={2}
             columnWrapperStyle={styles.tabletGridRow}
-            renderItem={({ item }) => (
-              <MenuItemCard
-                item={item}
-                quantity={cart[item.id]?.quantity || 0}
-                onIncrement={handleIncrement}
-                onDecrement={handleDecrement}
-                onOffMenuPress={handleOffMenuPress}
-                style={styles.tabletMenuItem}
-              />
-            )}
+            renderItem={renderTabletMenuItem}
+            initialNumToRender={10}
+            maxToRenderPerBatch={8}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === 'android'}
             contentContainerStyle={[
               styles.listContent,
               filteredItems.length === 0 && styles.listContentEmpty,
@@ -937,16 +970,12 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
       {/* Food Menu List */}
       <FlatList
         data={filteredItems}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <MenuItemCard
-            item={item}
-            quantity={cart[item.id]?.quantity || 0}
-            onIncrement={handleIncrement}
-            onDecrement={handleDecrement}
-            onOffMenuPress={handleOffMenuPress}
-          />
-        )}
+        keyExtractor={menuKeyExtractor}
+        renderItem={renderPhoneMenuItem}
+        initialNumToRender={10}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         contentContainerStyle={[
           styles.listContent,
           totalQuantity > 0 && styles.listContentWithBottomBar,
