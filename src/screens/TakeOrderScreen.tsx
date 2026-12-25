@@ -34,6 +34,11 @@ import defaultMenuSeed from '../data/menu.json';
 import { BrandHeader } from '../components/BrandHeader';
 import { VegBadge } from '../components/VegBadge';
 import { MenuItemCard } from '../components/MenuItemCard';
+import {
+  getGroupAvailabilityBucket,
+  groupMenuItemsForDisplay,
+  MenuCardGroup,
+} from '../utils/groupMenuItems';
 import { CheckoutModal } from '../components/CheckoutModal';
 import { QuickDrinksModal } from '../components/QuickDrinksModal';
 import { TokenBadge } from '../components/TokenBadge';
@@ -419,6 +424,45 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
 
     return [...availableItems, ...soldOutItems, ...offMenuItems];
   }, [menuItems, searchQuery]);
+
+  // Group multi-protein dishes (Wok & Crisp, Rice & Noodles) into single cards
+  // while preserving exact sortOrder and keeping all 42 item IDs separate in cart/orders.
+  const groupedMenuItems = useMemo(() => {
+    let baseItems = menuItems;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      baseItems = baseItems.filter(
+        (item) =>
+          item.name.toLowerCase().includes(q) ||
+          item.description?.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q)
+      );
+    }
+
+    const groups = groupMenuItemsForDisplay(baseItems);
+    const availableGroups: MenuCardGroup[] = [];
+    const soldOutGroups: MenuCardGroup[] = [];
+    const offMenuGroups: MenuCardGroup[] = [];
+
+    for (const group of groups) {
+      const bucket = getGroupAvailabilityBucket(group);
+      if (bucket === 'available') availableGroups.push(group);
+      else if (bucket === 'sold_out') soldOutGroups.push(group);
+      else offMenuGroups.push(group);
+    }
+
+    return [...availableGroups, ...soldOutGroups, ...offMenuGroups];
+  }, [menuItems, searchQuery]);
+
+  const cartQuantitiesById = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const [id, entry] of Object.entries(cart)) {
+      if (entry && entry.quantity > 0) {
+        map[id] = entry.quantity;
+      }
+    }
+    return map;
+  }, [cart]);
 
   const handleClearCart = () => {
     if (totalQuantity === 0) return;
@@ -833,33 +877,39 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
   // =========================================================================
   // TABLET POS WORKSTATION (2-PANE SPLIT VIEW for width >= 768px)
   // =========================================================================
-  const menuKeyExtractor = useCallback((item: MenuItem) => item.id, []);
+  const menuKeyExtractor = useCallback((group: MenuCardGroup) => group.key, []);
 
   const renderTabletMenuItem = useCallback(
-    ({ item }: { item: MenuItem }) => (
+    ({ item: group }: { item: MenuCardGroup }) => (
       <MenuItemCard
-        item={item}
-        quantity={cart[item.id]?.quantity || 0}
+        item={group.primaryItem}
+        baseName={group.isGrouped ? group.baseName : undefined}
+        variants={group.isGrouped ? group.variants : undefined}
+        cartQuantities={group.isGrouped ? cartQuantitiesById : undefined}
+        quantity={cartQuantitiesById[group.primaryItem.id] || 0}
         onIncrement={handleIncrement}
         onDecrement={handleDecrement}
         onOffMenuPress={handleOffMenuPress}
         style={styles.tabletMenuItem}
       />
     ),
-    [cart, handleIncrement, handleDecrement, handleOffMenuPress, styles.tabletMenuItem]
+    [cartQuantitiesById, handleIncrement, handleDecrement, handleOffMenuPress, styles.tabletMenuItem]
   );
 
   const renderPhoneMenuItem = useCallback(
-    ({ item }: { item: MenuItem }) => (
+    ({ item: group }: { item: MenuCardGroup }) => (
       <MenuItemCard
-        item={item}
-        quantity={cart[item.id]?.quantity || 0}
+        item={group.primaryItem}
+        baseName={group.isGrouped ? group.baseName : undefined}
+        variants={group.isGrouped ? group.variants : undefined}
+        cartQuantities={group.isGrouped ? cartQuantitiesById : undefined}
+        quantity={cartQuantitiesById[group.primaryItem.id] || 0}
         onIncrement={handleIncrement}
         onDecrement={handleDecrement}
         onOffMenuPress={handleOffMenuPress}
       />
     ),
-    [cart, handleIncrement, handleDecrement, handleOffMenuPress]
+    [cartQuantitiesById, handleIncrement, handleDecrement, handleOffMenuPress]
   );
 
   if (isTablet) {
@@ -882,7 +932,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
 
           <FlatList
             key="tablet-menu-grid"
-            data={filteredItems}
+            data={groupedMenuItems}
             keyExtractor={menuKeyExtractor}
             numColumns={2}
             columnWrapperStyle={styles.tabletGridRow}
@@ -893,7 +943,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
             removeClippedSubviews={Platform.OS === 'android'}
             contentContainerStyle={[
               styles.listContent,
-              filteredItems.length === 0 && styles.listContentEmpty,
+              groupedMenuItems.length === 0 && styles.listContentEmpty,
             ]}
             showsVerticalScrollIndicator={false}
             ListEmptyComponent={emptyListElement}
@@ -969,7 +1019,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
 
       {/* Food Menu List */}
       <FlatList
-        data={filteredItems}
+        data={groupedMenuItems}
         keyExtractor={menuKeyExtractor}
         renderItem={renderPhoneMenuItem}
         initialNumToRender={10}
@@ -979,7 +1029,7 @@ export const TakeOrderScreen: React.FC<TakeOrderScreenProps> = ({
         contentContainerStyle={[
           styles.listContent,
           totalQuantity > 0 && styles.listContentWithBottomBar,
-          filteredItems.length === 0 && styles.listContentEmpty,
+          groupedMenuItems.length === 0 && styles.listContentEmpty,
         ]}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={emptyListElement}

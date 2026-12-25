@@ -3,7 +3,9 @@ import { View, Text, TouchableOpacity, Image, StyleSheet, StyleProp, ViewStyle }
 import { Plus, Minus, Utensils, Ban, PauseCircle } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { MenuItem } from '../types';
+import { getMenuItemImage } from '../data/menuImages';
 import { getMenuItemAvailabilityStatus } from '../services/orderMerge';
+import { MenuItemVariant } from '../utils/groupMenuItems';
 import { VegBadge } from './VegBadge';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import { useTheme } from '../theme/ThemeContext';
@@ -13,6 +15,9 @@ import { FONTS, SPACING } from '../constants/theme';
 interface MenuItemCardProps {
   item: MenuItem;
   quantity: number;
+  baseName?: string;
+  variants?: MenuItemVariant[];
+  cartQuantities?: Record<string, number>;
   onIncrement: (item: MenuItem) => void;
   onDecrement: (item: MenuItem) => void;
   onOffMenuPress?: (item: MenuItem) => void;
@@ -22,6 +27,9 @@ interface MenuItemCardProps {
 export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
   item,
   quantity,
+  baseName,
+  variants,
+  cartQuantities,
   onIncrement,
   onDecrement,
   onOffMenuPress,
@@ -30,15 +38,56 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
   const { isTablet } = useResponsiveLayout();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const isInCart = quantity > 0;
-  const availabilityStatus = getMenuItemAvailabilityStatus(item);
+
+  const hasVariants = Boolean(variants && variants.length >= 2);
+
+  // Pick first available variant as initial default for grouped cards
+  const defaultVariantId = useMemo(() => {
+    if (!hasVariants || !variants) return item.id;
+    const firstAvailable = variants.find(
+      (v) => getMenuItemAvailabilityStatus(v.item) === 'available'
+    );
+    return (firstAvailable ?? variants[0]).item.id;
+  }, [hasVariants, variants, item.id]);
+
+  const [selectedVariantId, setSelectedVariantId] = useState<string>(defaultVariantId);
+
+  const activeItem = useMemo(() => {
+    if (!hasVariants || !variants) return item;
+    const found = variants.find((v) => v.item.id === selectedVariantId);
+    if (found && getMenuItemAvailabilityStatus(found.item) === 'available') {
+      return found.item;
+    }
+    const firstAvailable = variants.find(
+      (v) => getMenuItemAvailabilityStatus(v.item) === 'available'
+    );
+    return firstAvailable ? firstAvailable.item : (found ? found.item : variants[0].item);
+  }, [hasVariants, variants, selectedVariantId, item]);
+
+  const activeQty = hasVariants
+    ? (cartQuantities?.[activeItem.id] ?? 0)
+    : quantity;
+
+  const anyVariantInCart = useMemo(() => {
+    if (!hasVariants || !variants) return quantity > 0;
+    return variants.some((v) => (cartQuantities?.[v.item.id] ?? 0) > 0);
+  }, [hasVariants, variants, cartQuantities, quantity]);
+
+  const availabilityStatus = getMenuItemAvailabilityStatus(activeItem);
   const isAvailable = availabilityStatus === 'available';
   const isSoldOut = availabilityStatus === 'sold_out';
   const isOffMenu = availabilityStatus === 'off_menu';
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const trimmedUrl = item.imageUrl?.trim() || '';
-  const validImageUrl = /^https?:\/\//i.test(trimmedUrl) ? trimmedUrl : null;
-  const shouldShowImage = Boolean(validImageUrl && failedUrl !== validImageUrl);
+  const localImg = getMenuItemImage(activeItem.id);
+  const displayTitle = hasVariants && baseName ? baseName : activeItem.name;
+
+  const handleSelectVariant = (variantItem: MenuItem) => {
+    try {
+      Haptics.selectionAsync();
+    } catch {
+      // Ignore
+    }
+    setSelectedVariantId(variantItem.id);
+  };
 
   const handleMinus = (e: any) => {
     e.stopPropagation?.();
@@ -47,14 +96,14 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
     } catch {
       // Ignore
     }
-    onDecrement(item);
+    onDecrement(activeItem);
   };
 
   const handlePlus = (e: any) => {
     e.stopPropagation?.();
     if (!isAvailable) {
       if (isOffMenu) {
-        onOffMenuPress?.(item);
+        onOffMenuPress?.(activeItem);
       }
       return;
     }
@@ -63,29 +112,29 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
     } catch {
       // Ignore
     }
-    onIncrement(item);
+    onIncrement(activeItem);
   };
 
   const handleOffMenuTap = () => {
-    if (!isOffMenu) return;
+    if (!isOffMenu || hasVariants) return;
     try {
       Haptics.selectionAsync();
     } catch {
       // Ignore
     }
-    onOffMenuPress?.(item);
+    onOffMenuPress?.(activeItem);
   };
 
   const cardContent = (
     <View style={styles.contentRow}>
       {/* Left Column: Dish photo thumbnail (square with rounded corners, 56x56) */}
       <View style={styles.thumbnailWrapper}>
-        {shouldShowImage && validImageUrl ? (
+        {localImg ? (
           <Image
-            source={{ uri: validImageUrl }}
+            source={localImg}
             style={styles.thumbnail}
             resizeMode="cover"
-            onError={() => setFailedUrl(validImageUrl)}
+            fadeDuration={0}
           />
         ) : (
           <View style={styles.thumbnailFallback}>
@@ -104,12 +153,12 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
         )}
       </View>
 
-      {/* Right Column: flex: 1, 2-line layout */}
+      {/* Right Column: flex: 1, compact title + optional variant chips + price/stepper row */}
       <View style={styles.rightCol}>
         {/* Top Line: Veg/Non-Veg Dot Indicator + Dish Name */}
         <View style={styles.titleRow}>
           <View style={styles.titleWithVeg}>
-            <VegBadge isVeg={item.isVeg} size={14} />
+            <VegBadge isVeg={activeItem.isVeg} size={14} />
             <Text
               style={[
                 styles.name,
@@ -119,7 +168,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
               numberOfLines={isTablet ? 2 : 1}
               ellipsizeMode="tail"
             >
-              {item.name}
+              {displayTitle}
             </Text>
           </View>
           {isSoldOut && (
@@ -134,12 +183,73 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
           )}
         </View>
 
+        {/* Compact Horizontal Variant Chips (only for 2+ variant dishes) */}
+        {hasVariants && variants && (
+          <View style={styles.variantChipsRow}>
+            {variants.map((variant) => {
+              const vStatus = getMenuItemAvailabilityStatus(variant.item);
+              const vDisabled = vStatus !== 'available';
+              const isSelected = variant.item.id === activeItem.id;
+              const vQty = cartQuantities?.[variant.item.id] ?? 0;
+
+              return (
+                <TouchableOpacity
+                  key={variant.item.id}
+                  activeOpacity={0.75}
+                  disabled={vDisabled}
+                  onPress={() => handleSelectVariant(variant.item)}
+                  style={[
+                    styles.variantChip,
+                    isSelected && !vDisabled && styles.variantChipActive,
+                    vDisabled && styles.variantChipDisabled,
+                  ]}
+                  hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                >
+                  <View
+                    style={[
+                      styles.variantDot,
+                      { backgroundColor: vDisabled ? colors.textSecondary : variant.dotColor },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.variantChipText,
+                      isSelected && !vDisabled && styles.variantChipTextActive,
+                      vDisabled && styles.variantChipTextDisabled,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {variant.label}
+                  </Text>
+                  {vQty > 0 && (
+                    <View
+                      style={[
+                        styles.variantQtyBadge,
+                        isSelected && styles.variantQtyBadgeOnActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.variantQtyBadgeText,
+                          isSelected && styles.variantQtyBadgeTextOnActive,
+                        ]}
+                      >
+                        ×{vQty}
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
         {/* Bottom Line: Price on the left, + ADD or stepper on the right */}
         <View style={styles.bottomRow}>
           {/* Price on the left */}
           <View style={styles.priceContainer}>
             <Text style={[styles.priceText, !isAvailable && styles.textDisabled]}>
-              ₹{item.price}
+              ₹{activeItem.price}
             </Text>
           </View>
 
@@ -155,7 +265,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
                 <PauseCircle size={11} color={colors.slateText} />
                 <Text style={styles.offMenuButtonText}>OFF MENU</Text>
               </View>
-            ) : isInCart ? (
+            ) : activeQty > 0 ? (
               <View style={styles.stepperPill}>
                 <TouchableOpacity
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -166,7 +276,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
                   <Minus size={13} color={colors.onPrimary} strokeWidth={2.6} />
                 </TouchableOpacity>
 
-                <Text style={styles.stepperQty}>{quantity}</Text>
+                <Text style={styles.stepperQty}>{activeQty}</Text>
 
                 <TouchableOpacity
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -193,7 +303,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
     </View>
   );
 
-  if (isOffMenu) {
+  if (isOffMenu && !hasVariants) {
     return (
       <TouchableOpacity
         activeOpacity={0.75}
@@ -215,8 +325,9 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = React.memo(({
     <View
       style={[
         styles.card,
-        isInCart && styles.cardActive,
-        isSoldOut && styles.cardDisabled,
+        anyVariantInCart && styles.cardActive,
+        !hasVariants && isSoldOut && styles.cardDisabled,
+        !hasVariants && isOffMenu && styles.cardOffMenu,
         isTablet && styles.cardTablet,
         style,
       ]}
@@ -344,6 +455,70 @@ const createStyles = (colors: ThemeColors) =>
     },
     textDisabled: {
       color: colors.textSecondary,
+    },
+    variantChipsRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: 5,
+      marginTop: 6,
+      backgroundColor: 'transparent',
+    },
+    variantChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 7,
+      paddingVertical: 3,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.chipBg,
+    },
+    variantChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    variantChipDisabled: {
+      opacity: 0.45,
+      backgroundColor: colors.mutedSurface,
+      borderColor: colors.border,
+    },
+    variantDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    variantChipText: {
+      fontSize: 10.5,
+      color: colors.textPrimary,
+      ...FONTS.semibold,
+    },
+    variantChipTextActive: {
+      color: colors.onPrimary,
+      ...FONTS.bold,
+    },
+    variantChipTextDisabled: {
+      color: colors.textSecondary,
+      textDecorationLine: 'line-through',
+    },
+    variantQtyBadge: {
+      backgroundColor: colors.primarySoft,
+      borderRadius: 6,
+      paddingHorizontal: 4,
+      paddingVertical: 0.5,
+      marginLeft: 1,
+    },
+    variantQtyBadgeOnActive: {
+      backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    },
+    variantQtyBadgeText: {
+      fontSize: 9.5,
+      color: colors.primaryAccentText,
+      ...FONTS.heavy,
+    },
+    variantQtyBadgeTextOnActive: {
+      color: colors.onPrimary,
     },
     soldOutBadge: {
       backgroundColor: colors.warningBg,

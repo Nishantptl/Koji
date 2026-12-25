@@ -308,13 +308,25 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
-  const [datePickerTarget, setDatePickerTarget] = useState<'start' | 'end' | 'history'>('start');
+  const [datePickerTarget, setDatePickerTarget] = useState<
+    'start' | 'end' | 'history_from' | 'history_to'
+  >('start');
 
-  // All Orders History View State
+  // All Orders History View State (defaults strictly to Today so thousands of orders never render at once)
   const [historyDateFilter, setHistoryDateFilter] = useState<
-    'all' | 'today' | 'yesterday' | 'custom'
-  >('all');
-  const [historyCustomDate, setHistoryCustomDate] = useState<string>(() =>
+    'today' | 'yesterday' | 'custom'
+  >('today');
+  const [historyRangeFrom, setHistoryRangeFrom] = useState<string>(() =>
+    formatDateYYYYMMDD(new Date())
+  );
+  const [historyRangeTo, setHistoryRangeTo] = useState<string>(() =>
+    formatDateYYYYMMDD(new Date())
+  );
+  const [isHistoryCustomModalOpen, setIsHistoryCustomModalOpen] = useState(false);
+  const [draftHistoryFrom, setDraftHistoryFrom] = useState<string>(() =>
+    formatDateYYYYMMDD(new Date())
+  );
+  const [draftHistoryTo, setDraftHistoryTo] = useState<string>(() =>
     formatDateYYYYMMDD(new Date())
   );
   const [historySearch, setHistorySearch] = useState('');
@@ -1235,10 +1247,12 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         }
       });
     } else if (historyDateFilter === 'custom') {
+      const startKey = historyRangeFrom <= historyRangeTo ? historyRangeFrom : historyRangeTo;
+      const endKey = historyRangeFrom <= historyRangeTo ? historyRangeTo : historyRangeFrom;
       list = list.filter((o) => {
         try {
-          const d = new Date(o.timestamp);
-          return formatDateYYYYMMDD(d) === historyCustomDate;
+          const orderDateKey = formatDateYYYYMMDD(new Date(o.timestamp));
+          return orderDateKey >= startKey && orderDateKey <= endKey;
         } catch {
           return false;
         }
@@ -1265,7 +1279,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     );
 
     return list;
-  }, [orders, historyDateFilter, historyCustomDate, historySearch]);
+  }, [orders, historyDateFilter, historyRangeFrom, historyRangeTo, historySearch]);
 
   const { filteredOrdersCount, filteredRevenue } = useMemo(() => {
     const totalCount = filteredHistoryOrders.length;
@@ -1473,30 +1487,12 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         )}
       </View>
 
-      {/* Date Filter Pills Row */}
+      {/* Date Filter Pills Row: Today (default), Yesterday, Custom */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.historyDatePillsRow}
       >
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => setHistoryDateFilter('all')}
-          style={[
-            styles.historyDatePill,
-            historyDateFilter === 'all' && styles.historyDatePillActive,
-          ]}
-        >
-          <Text
-            style={[
-              styles.historyDatePillText,
-              historyDateFilter === 'all' && styles.historyDatePillTextActive,
-            ]}
-          >
-            All Time
-          </Text>
-        </TouchableOpacity>
-
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={() => setHistoryDateFilter('today')}
@@ -1536,8 +1532,9 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={() => {
-            setDatePickerTarget('history');
-            setIsDatePickerOpen(true);
+            setDraftHistoryFrom(historyRangeFrom);
+            setDraftHistoryTo(historyRangeTo);
+            setIsHistoryCustomModalOpen(true);
           }}
           style={[
             styles.historyDatePill,
@@ -1557,8 +1554,10 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             ]}
           >
             {historyDateFilter === 'custom'
-              ? historyCustomDate
-              : 'Custom Date'}
+              ? historyRangeFrom === historyRangeTo
+                ? formatDateClean(historyRangeFrom)
+                : `${formatDateClean(historyRangeFrom)} – ${formatDateClean(historyRangeTo)}`
+              : 'Custom'}
           </Text>
         </TouchableOpacity>
       </ScrollView>
@@ -1588,7 +1587,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         </TouchableOpacity>
       </View>
     </View>
-  ), [historySearch, historyDateFilter, historyCustomDate, filteredOrdersCount, filteredRevenue, refreshOrders, colors, styles]);
+  ), [historySearch, historyDateFilter, historyRangeFrom, historyRangeTo, filteredOrdersCount, filteredRevenue, refreshOrders, colors, styles]);
 
   const historyEmpty = useMemo(() => (
     <View style={styles.historyEmptyCard}>
@@ -2289,7 +2288,102 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
           </View>
         </KeyboardAvoidingView>
       </Modal>
-      {/* Date Picker Modal for Custom Range & All Orders */}
+      {/* Custom Date / Range Modal for Order History */}
+      <Modal
+        visible={isHistoryCustomModalOpen}
+        animationType="fade"
+        transparent={true}
+        onRequestClose={() => setIsHistoryCustomModalOpen(false)}
+      >
+        <View style={[styles.modalBackdrop, isTablet && styles.tabletModalBackdrop]}>
+          <View style={[styles.modalCard, isTablet && styles.tabletDishModalCard]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Custom Date Range</Text>
+              <TouchableOpacity onPress={() => setIsHistoryCustomModalOpen(false)}>
+                <X size={20} color={colors.primaryAccentText} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.exportDesc}>
+              Pick a single date (same From &amp; To) or an inclusive date range to view orders.
+            </Text>
+
+            <View style={styles.rowTwoCols}>
+              <View style={styles.colFlex}>
+                <Text style={styles.fieldLabel}>From Date</Text>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    setDatePickerTarget('history_from');
+                    setIsDatePickerOpen(true);
+                  }}
+                  style={styles.datePickerTriggerBtn}
+                >
+                  <CalendarIcon size={15} color={colors.warningText} />
+                  <Text style={styles.datePickerTriggerText}>
+                    {formatDateClean(draftHistoryFrom)}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.colFlex}>
+                <Text style={styles.fieldLabel}>To Date</Text>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    setDatePickerTarget('history_to');
+                    setIsDatePickerOpen(true);
+                  }}
+                  style={styles.datePickerTriggerBtn}
+                >
+                  <CalendarIcon size={15} color={colors.warningText} />
+                  <Text style={styles.datePickerTriggerText}>
+                    {formatDateClean(draftHistoryTo)}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View style={[styles.exportActionButtonsRow, { marginTop: SPACING.lg }]}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => {
+                  const today = formatDateYYYYMMDD(new Date());
+                  setHistoryRangeFrom(today);
+                  setHistoryRangeTo(today);
+                  setDraftHistoryFrom(today);
+                  setDraftHistoryTo(today);
+                  setHistoryDateFilter('today');
+                  setIsHistoryCustomModalOpen(false);
+                }}
+                style={styles.secondaryCsvExportBtn}
+              >
+                <Text style={styles.secondaryCsvExportBtnText}>Clear</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => {
+                  const startKey =
+                    draftHistoryFrom <= draftHistoryTo ? draftHistoryFrom : draftHistoryTo;
+                  const endKey =
+                    draftHistoryFrom <= draftHistoryTo ? draftHistoryTo : draftHistoryFrom;
+                  setHistoryRangeFrom(startKey);
+                  setHistoryRangeTo(endKey);
+                  setHistoryDateFilter('custom');
+                  setIsHistoryCustomModalOpen(false);
+                }}
+                style={styles.primaryPdfExportBtn}
+              >
+                <Check size={16} color={colors.onPrimary} strokeWidth={2.4} />
+                <Text style={styles.primaryPdfExportBtnText}>Apply</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Date Picker Modal for Custom Range & Order History */}
       <DatePickerModal
         visible={isDatePickerOpen}
         title={
@@ -2297,23 +2391,34 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             ? 'Select Start Date'
             : datePickerTarget === 'end'
               ? 'Select End Date'
-              : 'Select Custom History Date'
+              : datePickerTarget === 'history_from'
+                ? 'Select From Date'
+                : 'Select To Date'
         }
         initialDate={
           datePickerTarget === 'start'
             ? customStart
             : datePickerTarget === 'end'
               ? customEnd
-              : historyCustomDate
+              : datePickerTarget === 'history_from'
+                ? draftHistoryFrom
+                : draftHistoryTo
         }
         onSelectDate={(selectedYYYYMMDD) => {
           if (datePickerTarget === 'start') {
             setCustomStart(selectedYYYYMMDD);
           } else if (datePickerTarget === 'end') {
             setCustomEnd(selectedYYYYMMDD);
+          } else if (datePickerTarget === 'history_from') {
+            setDraftHistoryFrom(selectedYYYYMMDD);
+            if (selectedYYYYMMDD > draftHistoryTo) {
+              setDraftHistoryTo(selectedYYYYMMDD);
+            }
           } else {
-            setHistoryCustomDate(selectedYYYYMMDD);
-            setHistoryDateFilter('custom');
+            setDraftHistoryTo(selectedYYYYMMDD);
+            if (selectedYYYYMMDD < draftHistoryFrom) {
+              setDraftHistoryFrom(selectedYYYYMMDD);
+            }
           }
         }}
         onClose={() => setIsDatePickerOpen(false)}

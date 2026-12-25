@@ -12,6 +12,7 @@ import {
 import { Edit2, Plus, RotateCw, Search, Trash2, UtensilsCrossed } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { AvailabilityStatus, MenuItem } from '../../types';
+import { getMenuItemImage } from '../../data/menuImages';
 import { VegBadge } from '../../components/VegBadge';
 import { getMenuItemAvailabilityStatus } from '../../services/storage';
 import { ThemeColors } from '../../theme/colors';
@@ -40,6 +41,7 @@ const MenuManageCard = React.memo<MenuManageCardProps>(({
   const isAvailable = availabilityStatus === 'available';
   const isSoldOut = availabilityStatus === 'sold_out';
   const isOffMenu = availabilityStatus === 'off_menu';
+  const localImg = getMenuItemImage(dish.id);
 
   return (
     <View
@@ -51,12 +53,18 @@ const MenuManageCard = React.memo<MenuManageCardProps>(({
     >
       <View style={styles.manageDishTopRow}>
         <View style={styles.manageDishLeft}>
-          <View style={styles.manageDishThumbWrapper}>
-            {dish.imageUrl ? (
+          <View
+            style={[
+              styles.manageDishThumbWrapper,
+              { width: 44, height: 44, borderRadius: 8, overflow: 'hidden' },
+            ]}
+          >
+            {localImg ? (
               <Image
-                source={{ uri: dish.imageUrl }}
-                style={styles.manageDishThumb}
+                source={localImg}
+                style={{ width: 44, height: 44 }}
                 resizeMode="cover"
+                fadeDuration={0}
               />
             ) : (
               <UtensilsCrossed size={20} color={colors.textSecondary} />
