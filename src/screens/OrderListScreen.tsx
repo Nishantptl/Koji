@@ -18,6 +18,8 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -100,6 +102,7 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isShiftStatsExpanded, setIsShiftStatsExpanded] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('asc');
   const [timelineFilter, setTimelineFilter] = useState<TimelineFilter>('active');
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
@@ -826,18 +829,22 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
       });
     }
 
-    // Sort FIFO: ascending chronological / token order (#01 first, then #02, #03...)
+    // Sort by token / chronological timestamp respecting user's sortOrder ('asc' = oldest first FIFO, 'desc' = newest first)
+    const direction = sortOrder === 'asc' ? 1 : -1;
     return [...list].sort((a, b) => {
-      const tokenA = parseInt(a.token.replace(/[^0-9]/g, ''), 10);
-      const tokenB = parseInt(b.token.replace(/[^0-9]/g, ''), 10);
-      if (!isNaN(tokenA) && !isNaN(tokenB) && tokenA !== tokenB) {
-        return tokenA - tokenB;
+      const timeA = new Date(a.createdAt || a.timestamp).getTime() || 0;
+      const timeB = new Date(b.createdAt || b.timestamp).getTime() || 0;
+      if (timeA !== timeB) {
+        return (timeA - timeB) * direction;
       }
-      const timeA = new Date(a.timestamp).getTime();
-      const timeB = new Date(b.timestamp).getTime();
-      return timeA - timeB;
+      const tokenA = parseInt(String(a.token || '').replace(/[^0-9]/g, ''), 10);
+      const tokenB = parseInt(String(b.token || '').replace(/[^0-9]/g, ''), 10);
+      if (!isNaN(tokenA) && !isNaN(tokenB) && tokenA !== tokenB) {
+        return (tokenA - tokenB) * direction;
+      }
+      return a.id.localeCompare(b.id) * direction;
     });
-  }, [todayOrders, timelineFilter, searchQuery]);
+  }, [todayOrders, timelineFilter, searchQuery, sortOrder]);
 
   const handleClearTodayOrders = () => {
     if (todayOrders.length === 0) {
@@ -1114,19 +1121,46 @@ export const OrderListScreen: React.FC<OrderListScreenProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* Search Bar (if today orders exist) */}
+      {/* Search Bar & Sort Toggle (if today orders exist) */}
       {todayOrders.length > 0 && (
         <View style={[styles.searchContainer, isTablet && styles.tabletConstrainedContainer]}>
-          <View style={styles.searchBar}>
-            <Search size={16} color={colors.textSecondary} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search by token (#01), name, or dish..."
-              placeholderTextColor={colors.textSecondary}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              clearButtonMode="while-editing"
-            />
+          <View style={styles.searchRow}>
+            <View style={styles.searchBar}>
+              <Search size={16} color={colors.textSecondary} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search by token (#01), name, or dish..."
+                placeholderTextColor={colors.textSecondary}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                clearButtonMode="while-editing"
+              />
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => {
+                try {
+                  Haptics.selectionAsync();
+                } catch {
+                  // Ignore
+                }
+                setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+              }}
+              style={styles.sortToggleBtn}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel={
+                sortOrder === 'desc'
+                  ? 'Sort orders: newest first'
+                  : 'Sort orders: oldest first'
+              }
+            >
+              {sortOrder === 'desc' ? (
+                <ArrowDown size={17} color={colors.primaryAccentText} strokeWidth={2.4} />
+              ) : (
+                <ArrowUp size={17} color={colors.primaryAccentText} strokeWidth={2.4} />
+              )}
+            </TouchableOpacity>
           </View>
         </View>
       )}
@@ -1511,7 +1545,13 @@ const createStyles = (colors: ThemeColors) =>
       paddingHorizontal: SPACING.lg,
       marginBottom: SPACING.sm,
     },
+    searchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
     searchBar: {
+      flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: colors.inputBg,
@@ -1520,6 +1560,16 @@ const createStyles = (colors: ThemeColors) =>
       borderColor: colors.border,
       paddingHorizontal: SPACING.md,
       height: 40,
+    },
+    sortToggleBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      borderWidth: 1.2,
+      borderColor: colors.border,
+      backgroundColor: colors.inputBg,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     searchInput: {
       flex: 1,
