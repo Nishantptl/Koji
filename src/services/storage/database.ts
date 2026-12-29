@@ -1,6 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MenuItem, Order } from '../../types';
-import { getMenuItemAvailabilityStatus, withSyncedAvailability } from '../orderMerge';
+import {
+  getLocalOrderRetentionCutoffIso,
+  getMenuItemAvailabilityStatus,
+  shouldKeepOrderLocally,
+  withSyncedAvailability,
+} from '../orderMerge';
 import { MENU_STORAGE_KEY, STORAGE_KEY } from './helpers';
 
 export const SQLITE_DB_NAME = 'koji_pos.db'; // Kept for export compatibility
@@ -29,6 +34,12 @@ let pendingQueueCache: StoredPendingSyncTask[] | null = null;
 // Serialized write chain so concurrent AsyncStorage writes never overwrite out-of-order
 let writeChain: Promise<void> = Promise.resolve();
 
+// Debounce timer specifically for `koji_orders_cache` (400 ms) so rapid dish taps coalesce
+const ORDERS_PERSIST_DEBOUNCE_MS = 400;
+let ordersPersistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingOrdersPersistPayload: string | null = null;
+let hasPendingOrdersPersist = false;
+
 export function runSerialized<T>(task: () => Promise<T>): Promise<T> {
   const next = writeChain.then(task, task);
   writeChain = next.then(
@@ -50,6 +61,70 @@ function schedulePersist(key: string, value: string | null): void {
       // Non-fatal: in-memory state remains authoritative until next write
     }
   });
+}
+
+/**
+ * Immediately flushes any debounced `koji_orders_cache` write (used on AppState backgrounding & sign-out).
+ */
+export async function flushPendingOrdersPersist(): Promise<void> {
+  if (ordersPersistTimer) {
+    clearTimeout(ordersPersistTimer);
+    ordersPersistTimer = null;
+  }
+  if (!hasPendingOrdersPersist) {
+    await writeChain;
+    return;
+  }
+  const valueToWrite = pendingOrdersPersistPayload;
+  pendingOrdersPersistPayload = null;
+  hasPendingOrdersPersist = false;
+
+  await runSerialized(async () => {
+    try {
+      if (valueToWrite === null) {
+        await AsyncStorage.removeItem(STORAGE_KEY);
+      } else {
+        await AsyncStorage.setItem(STORAGE_KEY, valueToWrite);
+      }
+    } catch {
+      // Non-fatal
+    }
+  });
+}
+
+function getPendingOrderIdsFromCache(): Set<string> {
+  const ids = new Set<string>();
+  if (pendingQueueCache) {
+    for (const task of pendingQueueCache) {
+      if (task.entity === 'order' && task.recordId) {
+        ids.add(task.recordId);
+      }
+    }
+  }
+  return ids;
+}
+
+function scheduleOrdersPersist(nextOrders: Order[] | null): void {
+  if (nextOrders === null) {
+    pendingOrdersPersistPayload = null;
+  } else {
+    const cutoffIso = getLocalOrderRetentionCutoffIso();
+    const pendingIds = getPendingOrderIdsFromCache();
+    const trimmed = nextOrders.filter((order) =>
+      shouldKeepOrderLocally(order, cutoffIso, pendingIds)
+    );
+    ordersCache = trimmed;
+    pendingOrdersPersistPayload = JSON.stringify(trimmed);
+  }
+  hasPendingOrdersPersist = true;
+
+  if (ordersPersistTimer) {
+    clearTimeout(ordersPersistTimer);
+  }
+  ordersPersistTimer = setTimeout(() => {
+    ordersPersistTimer = null;
+    void flushPendingOrdersPersist();
+  }, ORDERS_PERSIST_DEBOUNCE_MS);
 }
 
 function safeParseArray<T>(raw: string | null): T[] {
@@ -109,7 +184,7 @@ export async function dbUpsertOrder(order: Order): Promise<void> {
       ? current.map((o, i) => (i === idx ? order : o))
       : [order, ...current];
   ordersCache = next;
-  schedulePersist(STORAGE_KEY, JSON.stringify(next));
+  scheduleOrdersPersist(next);
 }
 
 export async function dbDeleteOrders(orderIds: string[]): Promise<void> {
@@ -118,18 +193,18 @@ export async function dbDeleteOrders(orderIds: string[]): Promise<void> {
   const current = await dbGetAllOrders();
   const next = current.filter((o) => !validSet.has(o.id));
   ordersCache = next;
-  schedulePersist(STORAGE_KEY, JSON.stringify(next));
+  scheduleOrdersPersist(next);
 }
 
 export async function dbReplaceAllOrders(orders: Order[]): Promise<void> {
   const next = orders.filter((o) => o && typeof o.id === 'string' && o.id.length > 0);
   ordersCache = next;
-  schedulePersist(STORAGE_KEY, JSON.stringify(next));
+  scheduleOrdersPersist(next);
 }
 
 export async function dbClearAllOrders(): Promise<void> {
   ordersCache = [];
-  schedulePersist(STORAGE_KEY, null);
+  scheduleOrdersPersist(null);
 }
 
 // ==========================================

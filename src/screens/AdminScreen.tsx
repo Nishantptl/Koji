@@ -105,6 +105,7 @@ import {
 import { KojiConfirmModal, KojiConfirmModalProps } from '../components/KojiConfirmModal';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import {
+  fetchCloudOrdersForDateRange,
   getSupabaseSyncStatus,
   migrateLocalDataToSupabase,
   pullAndMergeFromSupabase,
@@ -113,6 +114,11 @@ import {
   subscribeToSettingsSync,
   subscribeToSyncStatus,
 } from '../services/supabaseSyncService';
+import {
+  getLocalOrderRetentionCutoffIso,
+  LOCAL_ORDER_RETENTION_DAYS,
+  mergeOrderArrays,
+} from '../services/orderMerge';
 import { CloudSyncScreen } from './CloudSyncScreen';
 import { DishTallyView, getLocalDateKey } from './DishTallyView';
 import { FONTS, SPACING } from '../constants/theme';
@@ -331,6 +337,61 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   );
   const [historySearch, setHistorySearch] = useState('');
   const [selectedOrderForPrint, setSelectedOrderForPrint] = useState<Order | null>(null);
+  const [remoteHistoryOrders, setRemoteHistoryOrders] = useState<Order[]>([]);
+  const [isLoadingRemoteHistory, setIsLoadingRemoteHistory] = useState(false);
+  const [remoteHistoryError, setRemoteHistoryError] = useState<string | null>(null);
+
+  const localRetentionCutoffKey = useMemo(
+    () => formatDateYYYYMMDD(new Date(getLocalOrderRetentionCutoffIso(LOCAL_ORDER_RETENTION_DAYS))),
+    []
+  );
+
+  // Fetch older Custom date ranges on demand from Supabase WITHOUT writing back to AsyncStorage
+  useEffect(() => {
+    if (currentView !== 'all_orders' || historyDateFilter !== 'custom') {
+      setRemoteHistoryError(null);
+      setIsLoadingRemoteHistory(false);
+      return;
+    }
+
+    const startKey = historyRangeFrom <= historyRangeTo ? historyRangeFrom : historyRangeTo;
+    const endKey = historyRangeFrom <= historyRangeTo ? historyRangeTo : historyRangeFrom;
+
+    if (startKey >= localRetentionCutoffKey) {
+      setRemoteHistoryOrders([]);
+      setRemoteHistoryError(null);
+      setIsLoadingRemoteHistory(false);
+      return;
+    }
+
+    let isMounted = true;
+    setIsLoadingRemoteHistory(true);
+    setRemoteHistoryError(null);
+
+    fetchCloudOrdersForDateRange(startKey, endKey)
+      .then((cloudOrders) => {
+        if (isMounted) {
+          setRemoteHistoryOrders(cloudOrders);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setRemoteHistoryOrders([]);
+          setRemoteHistoryError(
+            `Dates older than ${LOCAL_ORDER_RETENTION_DAYS} days require an internet connection.`
+          );
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsLoadingRemoteHistory(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [currentView, historyDateFilter, historyRangeFrom, historyRangeTo, localRetentionCutoffKey]);
 
   // UPI Configuration State
   const [upiId, setUpiId] = useState('');
@@ -1226,7 +1287,11 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
 
   // Filtered orders for All Orders History View
   const filteredHistoryOrders = useMemo(() => {
-    let list = [...orders];
+    const baseOrders =
+      historyDateFilter === 'custom' && remoteHistoryOrders.length > 0
+        ? mergeOrderArrays(orders, remoteHistoryOrders)
+        : orders;
+    let list = [...baseOrders];
 
     // 1. Date filter
     if (historyDateFilter === 'today') {
@@ -1279,7 +1344,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     );
 
     return list;
-  }, [orders, historyDateFilter, historyRangeFrom, historyRangeTo, historySearch]);
+  }, [orders, remoteHistoryOrders, historyDateFilter, historyRangeFrom, historyRangeTo, historySearch]);
 
   const { filteredOrdersCount, filteredRevenue } = useMemo(() => {
     const totalCount = filteredHistoryOrders.length;
@@ -1586,8 +1651,26 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
           <Text style={styles.historyRefreshBtnText}>Refresh</Text>
         </TouchableOpacity>
       </View>
+
+      {isLoadingRemoteHistory && (
+        <View style={styles.exportEmptyBanner}>
+          <ActivityIndicator size="small" color={colors.primaryAccentText} />
+          <Text style={styles.exportEmptyBannerText}>
+            Fetching older orders from cloud...
+          </Text>
+        </View>
+      )}
+
+      {!isLoadingRemoteHistory && remoteHistoryError && (
+        <View style={styles.exportEmptyBanner}>
+          <AlertCircle size={15} color={colors.warningText} strokeWidth={2.2} />
+          <Text style={styles.exportEmptyBannerText}>
+            {remoteHistoryError}
+          </Text>
+        </View>
+      )}
     </View>
-  ), [historySearch, historyDateFilter, historyRangeFrom, historyRangeTo, filteredOrdersCount, filteredRevenue, refreshOrders, colors, styles]);
+  ), [historySearch, historyDateFilter, historyRangeFrom, historyRangeTo, filteredOrdersCount, filteredRevenue, isLoadingRemoteHistory, remoteHistoryError, refreshOrders, colors, styles]);
 
   const historyEmpty = useMemo(() => (
     <View style={styles.historyEmptyCard}>

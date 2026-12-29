@@ -1,10 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import {
   Wifi,
@@ -14,7 +15,10 @@ import {
   AlertCircle,
   CheckCircle2,
   Info,
+  LogOut,
 } from 'lucide-react-native';
+import { supabase } from '../services/supabaseClient';
+import { flushPendingOrdersPersist } from '../services/storage';
 import { SupabaseSyncStatus } from '../types';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import { useTheme } from '../theme/ThemeContext';
@@ -123,6 +127,48 @@ export const CloudSyncScreen: React.FC<CloudSyncScreenProps> = ({
   const { isTablet } = useResponsiveLayout();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const [staffEmail, setStaffEmail] = useState<string | null>(null);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let isMounted = true;
+    client.auth
+      .getSession()
+      .then(({ data }) => {
+        if (isMounted) {
+          setStaffEmail(data.session?.user?.email ?? null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const handleConfirmSignOut = () => {
+    if (!supabase || isSigningOut) return;
+    Alert.alert(
+      'Sign Out',
+      'Sign out of Kōji POS on this device? Make sure recent orders are synced while online before signing out.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign Out',
+          style: 'destructive',
+          onPress: () => {
+            setIsSigningOut(true);
+            void flushPendingOrdersPersist()
+              .catch(() => {})
+              .then(() => supabase?.auth.signOut())
+              .catch(() => {})
+              .finally(() => setIsSigningOut(false));
+          },
+        },
+      ]
+    );
+  };
 
   return (
     <View style={[styles.container, isTablet && styles.tabletConstrained]}>
@@ -219,6 +265,35 @@ export const CloudSyncScreen: React.FC<CloudSyncScreenProps> = ({
           />
         )}
       </View>
+
+      {supabase && (
+        <View style={styles.authCard}>
+          <View style={styles.authTextGroup}>
+            <Text style={styles.authLabel}>Signed in as</Text>
+            <Text style={styles.authEmail} numberOfLines={1}>
+              {staffEmail || 'Authenticated Staff'}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleConfirmSignOut}
+            disabled={isSigningOut}
+            style={[styles.signOutBtn, isSigningOut && styles.btnDisabled]}
+            accessibilityRole="button"
+            accessibilityLabel="Sign Out"
+          >
+            {isSigningOut ? (
+              <ActivityIndicator size="small" color={colors.danger} />
+            ) : (
+              <>
+                <LogOut size={15} color={colors.danger} strokeWidth={2.2} />
+                <Text style={styles.signOutBtnText}>Sign Out</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 };
@@ -409,5 +484,47 @@ const createStyles = (colors: ThemeColors) =>
     },
     statusTextError: {
       color: colors.danger,
+    },
+    authCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    authTextGroup: {
+      flex: 1,
+      gap: 2,
+    },
+    authLabel: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      ...FONTS.semibold,
+    },
+    authEmail: {
+      fontSize: 13,
+      color: colors.textPrimary,
+      ...FONTS.bold,
+    },
+    signOutBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.danger,
+      backgroundColor: colors.dangerBg,
+    },
+    signOutBtnText: {
+      fontSize: 12.5,
+      color: colors.danger,
+      ...FONTS.bold,
     },
   });

@@ -6,9 +6,11 @@ import {
   StyleSheet,
   Platform,
   AppState,
+  ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import type { Session } from '@supabase/supabase-js';
 import {
   UtensilsCrossed,
   ClipboardList,
@@ -19,6 +21,8 @@ import { requireOptionalNativeModule } from 'expo';
 import { TakeOrderScreen } from './src/screens/TakeOrderScreen';
 import { OrderListScreen } from './src/screens/OrderListScreen';
 import { AdminScreen } from './src/screens/AdminScreen';
+import { LoginScreen } from './src/screens/LoginScreen';
+import { supabase } from './src/services/supabaseClient';
 import { CartProvider } from './src/context/CartContext';
 import {
   getDailyMetrics,
@@ -26,6 +30,7 @@ import {
   getMenuItems,
   resetStaleSoldOutItems,
   runLegacyOrderPaymentBackfill,
+  flushPendingOrdersPersist,
 } from './src/services/storage';
 import {
   startSupabaseRealtimeSync,
@@ -124,9 +129,11 @@ function AppShell() {
     // 1. Initial launch check
     handleCheckRollover();
 
-    // 2. Foreground transition check
+    // 2. Foreground / background transition check
     const subscription = AppState.addEventListener('change', (nextAppState) => {
-      if (nextAppState === 'active') {
+      if (nextAppState === 'background' || nextAppState === 'inactive') {
+        void flushPendingOrdersPersist();
+      } else if (nextAppState === 'active') {
         handleCheckRollover();
         void resetStaleSoldOutItems()
           .then((restoredCount) => {
@@ -336,13 +343,96 @@ function AppShell() {
   );
 }
 
+function AuthGate() {
+  const { isDark, colors } = useTheme();
+  const [session, setSession] = useState<Session | null>(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(Boolean(supabase));
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) {
+      setIsCheckingAuth(false);
+      return;
+    }
+
+    let isMounted = true;
+
+    // Load persisted session from AsyncStorage so offline staff stay signed in
+    client.auth
+      .getSession()
+      .then(({ data }) => {
+        if (isMounted) {
+          setSession(data.session ?? null);
+          setIsCheckingAuth(false);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setIsCheckingAuth(false);
+        }
+      });
+
+    const { data: authListener } = client.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        if (isMounted) {
+          setSession(nextSession ?? null);
+          setIsCheckingAuth(false);
+        }
+      }
+    );
+
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        client.auth.startAutoRefresh();
+      } else {
+        client.auth.stopAutoRefresh();
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      authListener.subscription.unsubscribe();
+      appStateSub.remove();
+    };
+  }, []);
+
+  if (isCheckingAuth) {
+    return (
+      <SafeAreaView
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <ActivityIndicator size="large" color={colors.primaryAccentText} />
+      </SafeAreaView>
+    );
+  }
+
+  if (supabase && !session) {
+    return (
+      <>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <LoginScreen />
+      </>
+    );
+  }
+
+  return (
+    <CartProvider>
+      <AppShell />
+    </CartProvider>
+  );
+}
+
 export default function App() {
   return (
     <ThemeProvider>
       <SafeAreaProvider>
-        <CartProvider>
-          <AppShell />
-        </CartProvider>
+        <AuthGate />
       </SafeAreaProvider>
     </ThemeProvider>
   );

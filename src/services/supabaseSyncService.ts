@@ -11,12 +11,15 @@ import {
 } from '../types';
 import {
   getLocalDateKey,
+  getLocalOrderRetentionCutoffIso,
   getMenuItemAvailabilityStatus,
   getOrderFreshnessMs,
   insertMenuItemInCategoryOrder,
   isAvailabilityStatus,
   isOrderSettledPaid,
+  LOCAL_ORDER_RETENTION_DAYS,
   mergeOrderArrays,
+  shouldKeepOrderLocally,
   toEpochMs,
   withSyncedAvailability,
 } from './orderMerge';
@@ -1311,7 +1314,65 @@ export async function migrateLocalDataToSupabase(): Promise<SupabaseSyncResult> 
   };
 }
 
+/**
+ * Fetches orders created within the last `LOCAL_ORDER_RETENTION_DAYS` days plus any
+ * still-active (`preparing`) orders from Supabase so local AsyncStorage stays safely bounded.
+ * Never deletes or modifies older rows in Supabase.
+ */
 async function fetchAllCloudOrders(client: SupabaseClient): Promise<Order[]> {
+  const cutoffIso = getLocalOrderRetentionCutoffIso(LOCAL_ORDER_RETENTION_DAYS);
+  const byId = new Map<string, Order>();
+
+  const [recentRes, activeRes] = await Promise.all([
+    client
+      .from(KOJI_ORDERS_TABLE)
+      .select('*')
+      .gte('created_at', cutoffIso)
+      .order('created_at', { ascending: false })
+      .range(0, FETCH_PAGE_SIZE - 1),
+    client
+      .from(KOJI_ORDERS_TABLE)
+      .select('*')
+      .eq('status', 'preparing')
+      .order('created_at', { ascending: false })
+      .range(0, FETCH_PAGE_SIZE - 1),
+  ]);
+
+  if (recentRes.error) {
+    throw new Error(recentRes.error.message);
+  }
+  if (activeRes.error) {
+    throw new Error(activeRes.error.message);
+  }
+
+  for (const row of [...(recentRes.data || []), ...(activeRes.data || [])]) {
+    const converted = supabaseRowToOrder(row as Record<string, unknown>);
+    if (converted) {
+      byId.set(converted.id, converted);
+    }
+  }
+
+  return Array.from(byId.values());
+}
+
+/**
+ * Fetches orders for an arbitrary local `YYYY-MM-DD` date range directly from Supabase
+ * for on-demand Order History inspection WITHOUT writing old rows back into `koji_orders_cache`.
+ */
+export async function fetchCloudOrdersForDateRange(
+  startDateKey: string,
+  endDateKey: string
+): Promise<Order[]> {
+  const client = getSupabaseClient();
+  if (!client) {
+    throw new Error('Supabase is not configured. Connect to the internet to view older dates.');
+  }
+
+  const startParts = startDateKey.split('-').map(Number);
+  const endParts = endDateKey.split('-').map(Number);
+  const startDate = new Date(startParts[0], startParts[1] - 1, startParts[2], 0, 0, 0, 0);
+  const endDate = new Date(endParts[0], endParts[1] - 1, endParts[2], 23, 59, 59, 999);
+
   const allOrders: Order[] = [];
   let from = 0;
 
@@ -1320,6 +1381,8 @@ async function fetchAllCloudOrders(client: SupabaseClient): Promise<Order[]> {
     const { data, error } = await client
       .from(KOJI_ORDERS_TABLE)
       .select('*')
+      .gte('created_at', startDate.toISOString())
+      .lte('created_at', endDate.toISOString())
       .order('created_at', { ascending: false })
       .range(from, to);
 
@@ -1418,11 +1481,19 @@ export async function pullAndMergeFromSupabase(): Promise<SupabaseSyncResult | n
             .map((t) => t.recordId)
         );
 
+        const cutoffIso = getLocalOrderRetentionCutoffIso(LOCAL_ORDER_RETENTION_DAYS);
+        const pendingOrderIds = new Set(
+          queue
+            .filter((t) => t.entity === 'order' && t.action === 'upsert')
+            .map((t) => t.recordId)
+        );
         const rawLocalOrders = JSON.stringify(localOrders);
         const filteredCloudOrders = cloudOrders.filter(
           (o) => !pendingOrderDeleteIds.has(o.id)
         );
-        const mergedOrders = mergeOrderArrays(localOrders, filteredCloudOrders);
+        const mergedOrders = mergeOrderArrays(localOrders, filteredCloudOrders).filter(
+          (o) => shouldKeepOrderLocally(o, cutoffIso, pendingOrderIds)
+        );
         mergedOrderCount = mergedOrders.length;
 
         const serializedMergedOrders = JSON.stringify(mergedOrders);

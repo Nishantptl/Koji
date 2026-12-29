@@ -17,7 +17,7 @@ export const supabase: SupabaseClient | null = hasSupabaseCredentials
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
         storage: AsyncStorage,
-        autoRefreshToken: false,
+        autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
       },

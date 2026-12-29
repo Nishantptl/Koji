@@ -110,6 +110,60 @@ export function mergeOrderArrays(
   );
 }
 
+export const LOCAL_ORDER_RETENTION_DAYS = 14;
+
+/**
+ * Returns the ISO timestamp corresponding to local midnight `days` ago.
+ */
+export function getLocalOrderRetentionCutoffIso(
+  days: number = LOCAL_ORDER_RETENTION_DAYS,
+  now: Date = new Date()
+): string {
+  const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  cutoff.setDate(cutoff.getDate() - days);
+  cutoff.setHours(0, 0, 0, 0);
+  return cutoff.toISOString();
+}
+
+/**
+ * Determines whether an order should stay in local `koji_orders_cache` (AsyncStorage).
+ * Keeps any order that is:
+ * - Created on or after `cutoffIso` (last 14 local calendar days)
+ * - Still in progress (`preparing`) or unpaid (non-cancelled)
+ * - Currently referenced by a pending item in `koji_pending_sync_queue`
+ */
+export function shouldKeepOrderLocally(
+  order: Order,
+  cutoffIso: string,
+  pendingOrderIds?: Set<string>
+): boolean {
+  if (!order || typeof order.id !== 'string' || !order.id) {
+    return false;
+  }
+  if (pendingOrderIds?.has(order.id)) {
+    return true;
+  }
+
+  const cutoffMs = toEpochMs(cutoffIso);
+  const createdMs = getOrderCreatedMs(order);
+  if (cutoffMs > 0 && createdMs >= cutoffMs) {
+    return true;
+  }
+
+  const statusLower = String(order.status || '').trim().toLowerCase();
+  if (statusLower === 'cancelled') {
+    return false;
+  }
+  if (statusLower === 'preparing' || statusLower === 'pending') {
+    return true;
+  }
+  if (!isOrderSettledPaid(order)) {
+    return true;
+  }
+
+  return false;
+}
+
 export function parseOrdersJson(raw?: string | null): Order[] {
   if (!raw || typeof raw !== 'string') return [];
   try {
